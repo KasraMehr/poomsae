@@ -24,7 +24,7 @@ class ExportCompetitionResults
                     foreach (collect($bout['performances'])->groupBy('entry_id') as $entryId => $performances) {
                         $performances = $performances->sortBy('form_number')->values();
                         $hasWithdrawal = $bout['resolution_reason'] !== null && str_starts_with($bout['resolution_reason'], 'انصراف');
-                        if ($performances->every(fn (array $performance): bool => $performance['result'] === null) && ! $hasWithdrawal) {
+                        if ($performances->every(fn (array $performance): bool => $performance['result'] === null) && ! $hasWithdrawal && ! ($bout['administrative_scores'] ?? null)) {
                             continue;
                         }
 

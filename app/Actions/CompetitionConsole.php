@@ -15,6 +15,7 @@ class CompetitionConsole
     public function snapshot(Tournament $tournament, User $actor): array
     {
         $tournamentView = $this->view->snapshot($tournament, $actor);
+        $operatorCourtId = $actor->operatorCourtId($tournament);
         $performances = collect($tournamentView['categories'])->flatMap(
             fn (array $category) => collect($category['rounds'])->flatMap(
                 fn (array $round) => collect($round['bouts'])->flatMap(function (array $bout) use ($category, $round) {
@@ -42,7 +43,7 @@ class CompetitionConsole
                             'forms_ready' => $round['forms_ready'],
                             'previous_completed' => $round['previous_completed'],
                             'bout_id' => $bout['id'],
-                            'bout_sequence' => $bout['sequence'],
+                            'bout_sequence' => $bout['queue_sequence'],
                             'bout_status' => $bout['status'],
                             'court_id' => $bout['court_id'],
                             'entry_name' => $entries->get($performance['entry_id'])['name'] ?? '—',
@@ -81,7 +82,7 @@ class CompetitionConsole
                         'round_id' => $round['id'],
                         'round_name' => $round['name'],
                         'sequence' => $bout['sequence'],
-                        'status' => $bout['status'],
+                        'status' => str_starts_with($bout['resolution_reason'] ?? '', 'لغو بازی:') ? 'cancelled' : $bout['status'],
                         'entries' => $bout['entries'],
                         'winner_entry_id' => $bout['winner_entry_id'],
                         'totals' => $bout['totals'],
@@ -113,7 +114,7 @@ class CompetitionConsole
         return [
             'tournament' => $tournamentView,
             'courts' => $courts,
-            'recent_events' => AuditLog::query()->with('user:id,name')
+            'recent_events' => ($operatorCourtId === null ? AuditLog::query()->with('user:id,name')
                 ->where('tournament_id', $tournament->id)
                 ->latest('id')->limit(20)->get()
                 ->map(fn (AuditLog $log) => [
@@ -124,7 +125,7 @@ class CompetitionConsole
                     'subject_id' => $log->subject_id,
                     'actor_name' => $log->user?->name,
                     'occurred_at' => $log->created_at?->toISOString(),
-                ])->values(),
+                ])->values() : collect()),
             'attention' => [
                 'running' => $performances->where('status', 'running')->count(),
                 'waiting_for_scores' => $performances->where('status', 'scoring')->count(),

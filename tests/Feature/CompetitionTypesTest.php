@@ -160,6 +160,26 @@ class CompetitionTypesTest extends TestCase
         $this->assertSame('running', $scheduledFirst->fresh()->status);
     }
 
+    public function test_admin_can_select_music_after_scheduling_until_the_performance_starts(): void
+    {
+        Storage::fake('local');
+        $fixture = $this->fixture('freestyle', 'individual');
+        $this->register($fixture, 1, 1);
+        $this->register($fixture, 2, 1);
+        $this->schedule($fixture);
+        $performance = Performance::orderBy('id')->firstOrFail();
+        $entry = $performance->entry;
+        $url = route('operations.entry.music', [$fixture['tournament'], $entry]);
+
+        $this->actingAs($fixture['admin'])->put($url, ['music' => UploadedFile::fake()->create('new.mp3', 10, 'audio/mpeg')])->assertSessionHasNoErrors();
+        $this->assertNotNull($entry->fresh()->music_path);
+        $this->assertSame($entry->fresh()->music_path, $performance->fresh()->music_path);
+        Storage::disk('local')->assertExists($entry->fresh()->music_path);
+
+        app(RunCompetition::class)->command($fixture['admin'], $fixture['tournament'], $performance, ['command' => 'start', 'expected_version' => $performance->fresh()->version]);
+        $this->put($url, ['music' => UploadedFile::fake()->create('late.mp3', 10, 'audio/mpeg')])->assertSessionHasErrors('operation');
+    }
+
     public function test_freestyle_round_robin_schedules_one_solo_bout_per_entry(): void
     {
         Storage::fake('local');

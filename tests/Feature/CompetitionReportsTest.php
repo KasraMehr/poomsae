@@ -154,7 +154,7 @@ class CompetitionReportsTest extends TestCase
     #[TestWith(['judges'])]
     #[TestWith(['audit'])]
     #[TestWith(['medals'])]
-    public function test_reports_require_login_and_an_operational_role(string $type): void
+    public function test_reports_require_login_and_an_admin_role(string $type): void
     {
         $fixture = $this->competition();
         $url = route('reports.'.$type, $fixture['tournament']);
@@ -164,8 +164,9 @@ class CompetitionReportsTest extends TestCase
         $this->actingAs($outsider)->get($url)->assertForbidden();
         $operator = User::factory()->create();
         $fixture['tournament']->users()->attach($operator, ['role' => 'operator']);
-        $this->actingAs($operator)->get($url)->assertOk();
-        $this->get($url.'?export=csv')->assertOk();
+        $this->actingAs($operator)->get($url)->assertForbidden();
+        $this->get($url.'?export=csv')->assertForbidden();
+        $this->actingAs($fixture['admin'])->get($url)->assertOk();
     }
 
     #[TestWith([2, 0])]

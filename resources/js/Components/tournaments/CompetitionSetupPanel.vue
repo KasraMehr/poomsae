@@ -34,6 +34,7 @@ const member = useForm({
     email: "",
     password: "",
     role: "judge",
+    court_id: "",
 });
 const existingJudgeOptions = computed(() => [
     { value: "", label: "حساب جدید یا افزودن با ایمیل" },
@@ -553,6 +554,7 @@ defineExpose({ loadCategory });
                     label="نقش"
                     :options="memberRoleOptions"
                 />
+                <DropdownSelect v-if="member.role === 'operator'" id="member-court" v-model="member.court_id" label="زمین اپراتور" :options="tournament.courts.map(court => ({ value: court.id, label: court.name }))" />
                 <div v-if="!member.user_id">
                     <label for="member-email">ایمیل ورود</label
                     ><input
@@ -594,6 +596,7 @@ defineExpose({ loadCategory });
                     :key="user.id"
                     :user="user"
                     :base="base"
+                    :courts="tournament.courts"
                 />
             </div>
         </section>

@@ -17,12 +17,14 @@ class ResolveBoutRequest extends FormRequest
     {
         return [
             'winner_entry_id' => [
-                Rule::requiredIf(fn () => $this->input('decision_type') !== 'walkover' || ($this->route('bout') instanceof Bout && $this->route('bout')->entries()->count() === 2)),
+                Rule::requiredIf(fn () => ! in_array($this->input('decision_type'), ['reschedule', 'administrative_score'], true) && ($this->input('decision_type') !== 'walkover' || ($this->route('bout') instanceof Bout && $this->route('bout')->entries()->count() === 2))),
                 'nullable',
                 'integer',
             ],
             'reason' => ['required', 'string', 'min:5', 'max:900'],
-            'decision_type' => ['sometimes', Rule::in(['tie', 'walkover'])],
+            'decision_type' => ['sometimes', Rule::in(['tie', 'walkover', 'reschedule', 'administrative_score'])],
+            'scores' => ['required_if:decision_type,administrative_score', 'array'],
+            'scores.*' => ['required', 'regex:/^\d{1,2}(?:\.\d{1,6})?$/'],
             'confirmed' => ['accepted_if:decision_type,walkover'],
         ];
     }

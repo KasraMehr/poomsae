@@ -116,6 +116,14 @@ const statusText = computed(() => ({
             <span class="operator-live-elapsed">ELAPSED {{ elapsedText }}</span>
         </div>
 
+        <div v-if="category?.discipline === 'freestyle'" class="operator-live-music">
+            <strong>PERFORMANCE MUSIC</strong>
+            <audio v-if="performance?.music_url" :key="performance.id" controls preload="none" :src="performance.music_url">
+                Your browser cannot play this audio file.
+            </audio>
+            <span v-else>No music was uploaded for this entry.</span>
+        </div>
+
         <div class="operator-live-footer">
             <FormErrors :errors="errors" />
             <footer class="operator-live-controls">

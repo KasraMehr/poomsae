@@ -92,6 +92,10 @@ class ScheduleRound
         $courtIds = array_column($courtPanels, 'court_id');
         $this->setup->check(count(array_unique($courtIds)) === count($courtIds), 'هر زمین فقط یک بار در برنامهٔ مرحله انتخاب شود.');
         $this->setup->check($tournament->courts()->whereIn('id', $courtIds)->count() === count($courtIds), 'زمین باید متعلق به همین مسابقه باشد.');
+        if ($category->allowed_court_ids !== null) {
+            $allowedCourtIds = json_decode($category->allowed_court_ids, true, 512, JSON_THROW_ON_ERROR);
+            $this->setup->check(array_diff($courtIds, $allowedCourtIds) === [], 'این زمین پیش از قرعه برای رده انتخاب نشده است.');
+        }
         $allJudgeIds = [];
         foreach ($courtPanels as $panel) {
             $judgeIds = $panel['judge_ids'];

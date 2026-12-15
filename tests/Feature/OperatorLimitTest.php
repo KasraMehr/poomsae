@@ -17,6 +17,7 @@ class OperatorLimitTest extends TestCase
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $tournament = Tournament::factory()->create(['created_by' => $admin->id]);
+        $tournament->courts()->create(['name' => 'زمین یک']);
         $operator = User::factory()->create();
 
         $setup = app(CompetitionSetup::class);
@@ -33,6 +34,7 @@ class OperatorLimitTest extends TestCase
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $tournament = Tournament::factory()->create(['created_by' => $admin->id]);
+        $tournament->courts()->create(['name' => 'زمین یک']);
         $firstOperator = User::factory()->create();
         $secondOperator = User::factory()->create();
 
@@ -52,6 +54,7 @@ class OperatorLimitTest extends TestCase
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $tournament = Tournament::factory()->create(['created_by' => $admin->id]);
+        $tournament->courts()->create(['name' => 'زمین یک']);
         $operator = User::factory()->create();
         $judge = User::factory()->create();
         $secondJudge = User::factory()->create();
@@ -75,6 +78,8 @@ class OperatorLimitTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         $tournament1 = Tournament::factory()->create(['created_by' => $admin->id]);
         $tournament2 = Tournament::factory()->create(['created_by' => $admin->id]);
+        $tournament1->courts()->create(['name' => 'زمین یک']);
+        $tournament2->courts()->create(['name' => 'زمین یک']);
         $operator1 = User::factory()->create();
         $operator2 = User::factory()->create();
 
@@ -98,6 +103,7 @@ class OperatorLimitTest extends TestCase
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $tournament = Tournament::factory()->create(['created_by' => $admin->id]);
+        $tournament->courts()->create(['name' => 'زمین یک']);
         $firstOperator = User::factory()->create();
 
         $setup = app(CompetitionSetup::class);

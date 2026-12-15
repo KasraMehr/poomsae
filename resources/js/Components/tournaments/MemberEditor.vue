@@ -1,12 +1,13 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import DropdownSelect from '../../Shared/Components/DropdownSelect.vue';
 import FormErrors from '../../Shared/Components/FormErrors.vue';
 
-const props = defineProps({ user: Object, base: String });
+const props = defineProps({ user: Object, base: String, courts: Array });
 const editing = ref(false);
-const form = useForm({ name: props.user.name, email: props.user.email, password: '', role: props.user.role });
+const form = useForm({ name: props.user.name, email: props.user.email, password: '', role: props.user.role, court_id: props.user.court_id || '' });
+watch(() => form.role, role => { if (role !== 'operator') form.court_id = ''; });
 const removal = useForm({});
 const roles = [
     { value: 'judge', label: 'داور' },
@@ -22,11 +23,12 @@ const remove = () => removal.delete(`${props.base}/members/${props.user.id}`, { 
 
 <template>
     <div class="member-entry">
-        <div class="member-entry-head"><span><strong>{{ user.name }}</strong><small dir="ltr">{{ user.email }}</small></span><span class="badge">{{ { judge: 'داور', operator: 'اپراتور', display: 'نمایشگر' }[user.role] || user.role }}</span><button v-if="user.role !== 'manager'" type="button" class="button secondary small" @click="editing = !editing">{{ editing ? 'بستن' : 'ویرایش' }}</button></div>
+        <div class="member-entry-head"><span><strong>{{ user.name }}</strong><small dir="ltr">{{ user.email }}</small></span><span class="badge">{{ { judge: 'داور', operator: 'اپراتور', display: 'نمایشگر' }[user.role] || user.role }}{{ user.court_id ? ` · ${courts.find(court => court.id === user.court_id)?.name || 'زمین'}` : '' }}</span><button v-if="user.role !== 'manager'" type="button" class="button secondary small" @click="editing = !editing">{{ editing ? 'بستن' : 'ویرایش' }}</button></div>
         <form v-if="editing" class="member-edit-fields" @submit.prevent="save">
             <div><label :for="`member-name-${user.id}`">نام</label><input :id="`member-name-${user.id}`" v-model="form.name" required maxlength="100"></div>
             <div><label :for="`member-email-${user.id}`">ایمیل ورود</label><input :id="`member-email-${user.id}`" v-model="form.email" type="email" dir="ltr" required></div>
             <DropdownSelect :id="`member-role-${user.id}`" v-model="form.role" label="نقش در مسابقه" :options="roles" />
+            <DropdownSelect v-if="form.role === 'operator'" :id="`member-court-${user.id}`" v-model="form.court_id" label="زمین اپراتور" :options="courts.map(court => ({ value: court.id, label: court.name }))" />
             <div><label :for="`member-password-${user.id}`">رمز جدید (اختیاری)</label><input :id="`member-password-${user.id}`" v-model="form.password" type="password" dir="ltr" minlength="12" autocomplete="new-password"></div>
             <FormErrors :errors="form.errors" class="wide" />
             <FormErrors :errors="removal.errors" class="wide" />

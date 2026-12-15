@@ -27,6 +27,7 @@ class ConfirmProxyScore
             $category = Category::findOrFail($bout->category_id);
 
             abort_unless($category->tournament_id === $tournament->id && $scoreSheet->performance_id === $performance->id, 404);
+            $actor->assertCanOperateCourt($tournament, $bout->court_id);
             abort_unless($scoreSheet->revision === $expectedRevision, 409, 'نمره در دستگاه دیگری تغییر کرده است؛ نسخهٔ تازه را دریافت کنید.');
             $this->setup->check($tournament->status === 'running' && $performance->status === 'scoring', 'تأیید نمرهٔ دستی فقط پیش از تأیید نهایی اجرا مجاز است.');
             $this->setup->check($scoreSheet->submission_mode === 'operator_proxy' && $scoreSheet->status === 'draft', 'این نمرهٔ دستی در انتظار تأیید نیست.');

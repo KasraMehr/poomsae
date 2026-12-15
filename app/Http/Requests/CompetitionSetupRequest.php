@@ -30,12 +30,14 @@ class CompetitionSetupRequest extends FormRequest
                 'name' => ['nullable', 'string', 'max:100'], 'email' => ['required_without:user_id', 'nullable', 'email', 'max:255'],
                 'password' => ['nullable', 'string', 'min:12', 'max:255'],
                 'role' => ['required', Rule::in(['judge', 'operator', 'display'])],
+                'court_id' => [$this->input('role') === 'operator' ? 'nullable' : 'prohibited', 'integer', Rule::exists('courts', 'id')->where('tournament_id', $tournament->id)],
             ],
             'updateMember' => [
                 'name' => ['required', 'string', 'max:100'],
                 'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->route('user')?->id)],
                 'password' => ['nullable', 'string', 'min:12', 'max:255'],
                 'role' => ['required', Rule::in(['judge', 'operator', 'display'])],
+                'court_id' => [$this->input('role') === 'operator' ? 'nullable' : 'prohibited', 'integer', Rule::exists('courts', 'id')->where('tournament_id', $tournament->id)],
             ],
             'bulkCategories' => [
                 'age_category_ids' => ['required', 'array', 'min:1'],
@@ -51,6 +53,10 @@ class CompetitionSetupRequest extends FormRequest
                 'form_draw_timing' => ['required', Rule::in(['day_before', 'morning', 'before_stage'])],
                 'form_draw_time' => ['required', 'date_format:H:i'],
                 'rules_acknowledged' => ['accepted'],
+            ],
+            'assignCategoryCourts' => [
+                'court_ids' => ['required', 'array', 'min:1'],
+                'court_ids.*' => ['required', 'integer', 'distinct', Rule::exists('courts', 'id')->where('tournament_id', $tournament->id)],
             ],
             'category' => [
                 'name' => ['required', 'string', 'max:100', Rule::unique('categories')->where('tournament_id', $tournament->id)->ignore($this->route('category')?->id)],

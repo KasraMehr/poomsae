@@ -76,6 +76,9 @@ watch(() => props.tournament.status, status => {
 });
 const selectedId = ref(props.tournament.categories[0]?.id);
 const selected = computed(() => props.tournament.categories.find(category => category.id === selectedId.value) ?? props.tournament.categories[0] ?? null);
+const courtAssignment = useForm({ court_ids: selected.value?.allowed_court_ids ?? props.tournament.courts.map(court => court.id) });
+watch(selectedId, () => { courtAssignment.court_ids = selected.value?.allowed_court_ids ?? props.tournament.courts.map(court => court.id); });
+const saveCourtAssignment = () => courtAssignment.put(`${props.competitionUrls.base}/categories/${selected.value.id}/courts`, { preserveScroll: true });
 const registrationSummary = computed(() => {
     const entries = selected.value?.entries ?? [];
     return [
@@ -145,7 +148,7 @@ function formatTournamentDate(value) {
                     <template v-if="activeSection !== 'overview'"><span aria-hidden="true" class="text-[#a2afa4]">/</span><span class="shrink-0 font-semibold text-[#52665a]" aria-current="page">{{ sectionTitles[activeSection] }}</span></template>
                 </nav>
                 <div class="tournament-header-actions">
-                    <Link :href="competitionUrls.system" class="system-status-link">وضعیت سیستم</Link>
+                    <Link v-if="can.manage" :href="competitionUrls.system" class="system-status-link">وضعیت سیستم</Link>
                     <div class="tournament-strip" aria-label="مشخصات مسابقه">
                         <strong class="tournament-strip-name">{{ tournament.name }}</strong>
                         <span class="tournament-strip-venue">{{ tournament.venue || 'محل برگزاری تعیین نشده' }}</span>
@@ -228,6 +231,13 @@ function formatTournamentDate(value) {
 
                     <CategoryRegistration v-if="activeSection === 'registration' && can.manage && !['completed', 'archived'].includes(tournament.status)" :key="`${selected.id}-registration`" :category="selected" :tournament="tournament" :base="competitionUrls.base" section="registration" />
                     <CategoryRegistration v-if="activeSection === 'planning' && can.manage && !['completed', 'archived'].includes(tournament.status)" :key="`${selected.id}-planning`" :category="selected" :tournament="tournament" :base="competitionUrls.base" section="planning" />
+                    <form v-if="activeSection === 'planning' && can.manage && !selected.registration_locked" class="round-card grid gap-3" @submit.prevent="saveCourtAssignment">
+                        <h3 class="font-bold">زمین‌های مجاز این رده</h3>
+                        <p class="subtle">این انتخاب را پیش از قرعه ذخیره کنید. هر رده می‌تواند روی چند زمین برگزار شود.</p>
+                        <label v-for="court in tournament.courts" :key="court.id" class="flex items-center gap-2 text-sm"><input v-model="courtAssignment.court_ids" type="checkbox" :value="court.id">{{ court.name }}</label>
+                        <FormErrors :errors="courtAssignment.errors" />
+                        <button class="button" :disabled="courtAssignment.processing || !courtAssignment.court_ids.length">ذخیرهٔ زمین‌های رده</button>
+                    </form>
                     <section v-if="activeSection === 'execution' && can.manage" class="execution-group">
                         <div class="execution-group-heading"><span>۱</span><div><h2>تنظیمات اجرا</h2><p>محدودیت زمان اجرا، استراحت و جریمهٔ زمانی این رده.</p></div></div>
                         <CompetitionTimingSettings :key="selected.id + '-timing'" :category="selected" :base="competitionUrls.base" />
@@ -241,7 +251,7 @@ function formatTournamentDate(value) {
                             <p v-if="!round.scheduled" class="subtle">جدول این مرحله هنوز آماده نشده است.</p>
                             <p v-else-if="!round.previous_completed" class="subtle">شروع این مرحله پس از پایان مرحلهٔ قبل مجاز است.</p>
                             <p v-if="round.form_names.length" class="subtle">پومسه‌های این مرحله: {{ round.form_names.join('، ') }}</p>
-                            <BoutPanel v-for="bout in round.bouts" :key="bout.id" :bout="bout" :round="round" :category="selected" :tournament="tournament" :base="competitionUrls.base" :can-operate="can.operate" />
+                            <BoutPanel v-for="bout in round.bouts" :key="bout.id" :bout="bout" :round="round" :category="selected" :tournament="tournament" :base="competitionUrls.base" :can-operate="can.operate" :can-cancel="can.manage" />
                         </section>
                         <div v-if="!selected.rounds.length" class="admin-empty"><h2>مرحله‌ای برای اجرا آماده نیست</h2><p>پس از ساخت برنامهٔ مرحله در بخش «قرعه و برنامه‌ریزی»، رقابت‌ها اینجا نمایش داده می‌شوند.</p></div>
                     </section>

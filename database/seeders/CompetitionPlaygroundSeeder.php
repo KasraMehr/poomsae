@@ -28,6 +28,9 @@ class CompetitionPlaygroundSeeder extends Seeder
 
         $scenarios = [
             ['key' => 'one-v-one', 'name' => 'آزمایشی | انفرادی رودررو', 'discipline' => 'recognized', 'entry_type' => 'individual', 'format' => 'knockout', 'execution_mode' => 'simultaneous', 'judge_count' => 3],
+            ['key' => 'sixteen-athletes', 'name' => 'آزمایشی | جدول ۱۶ نفره', 'discipline' => 'recognized', 'entry_type' => 'individual', 'format' => 'knockout', 'execution_mode' => 'simultaneous', 'judge_count' => 3, 'entry_count' => 16],
+            ['key' => 'sixteen-alternating', 'name' => 'آزمایشی | جدول ۱۶ نفره نوبتی', 'discipline' => 'recognized', 'entry_type' => 'individual', 'format' => 'knockout', 'execution_mode' => 'alternating', 'judge_count' => 5, 'entry_count' => 16],
+            ['key' => 'sixteen-freestyle', 'name' => 'آزمایشی | ابداعی ۱۶ نفره', 'discipline' => 'freestyle', 'entry_type' => 'individual', 'format' => 'knockout', 'judge_count' => 5, 'entry_count' => 16],
             ['key' => 'individual-knockout', 'name' => 'آزمایشی | انفرادی تک‌حذفی نوبتی', 'discipline' => 'recognized', 'entry_type' => 'individual', 'format' => 'knockout', 'judge_count' => 7],
             ['key' => 'individual', 'name' => 'آزمایشی | انفرادی تک‌نفره', 'discipline' => 'recognized', 'entry_type' => 'individual', 'format' => 'round_robin', 'judge_count' => 3],
             ['key' => 'pair', 'name' => 'آزمایشی | زوجی', 'discipline' => 'recognized', 'entry_type' => 'pair', 'format' => 'knockout', 'judge_count' => 3],
@@ -78,6 +81,7 @@ class CompetitionPlaygroundSeeder extends Seeder
             $setup->member($admin, $tournament, [
                 'name' => $name, 'email' => 'playground.'.$role.'@example.test',
                 'password' => self::PASSWORD, 'role' => $role,
+                ...($role === 'operator' ? ['court_id' => $tournament->courts()->orderBy('id')->value('id')] : []),
             ]);
         }
 
@@ -102,14 +106,21 @@ class CompetitionPlaygroundSeeder extends Seeder
             'form_names' => $scenario['discipline'] === 'recognized' ? ['Taegeuk 8 Jang', 'Koryo'] : [],
         ]);
 
-        foreach (range(1, 4) as $entryNumber) {
+        $athleteNames = [
+            ['علی', 'رضایی'], ['محمد', 'احمدی'], ['امیرحسین', 'محمدی'], ['حسین', 'کریمی'],
+            ['مهدی', 'حسینی'], ['آرمان', 'مرادی'], ['پارسا', 'جعفری'], ['سینا', 'قاسمی'],
+            ['کیان', 'رحیمی'], ['نیما', 'موسوی'], ['سامان', 'اکبری'], ['بردیا', 'صادقی'],
+            ['آریا', 'طاهری'], ['یاسین', 'نوری'], ['رضا', 'بهرامی'], ['پوریا', 'شریفی'],
+        ];
+        foreach (range(1, $scenario['entry_count'] ?? 4) as $entryNumber) {
             $members = [];
             $memberCount = match ($scenario['entry_type']) {
                 'pair' => 2, 'team' => 3, default => 1,
             };
             foreach (range(1, $memberCount) as $memberNumber) {
                 $members[] = [
-                    'first_name' => 'ورزشکار '.$entryNumber, 'last_name' => $scenario['key'].'-'.$memberNumber,
+                    'first_name' => $athleteNames[(($entryNumber - 1) * $memberCount + $memberNumber - 1) % count($athleteNames)][0],
+                    'last_name' => $athleteNames[(($entryNumber - 1) * $memberCount + $memberNumber - 1) % count($athleteNames)][1],
                     'birth_date' => '2004-05-10', 'gender' => 'male', 'club' => 'باشگاه آزمایش '.$entryNumber,
                 ];
             }

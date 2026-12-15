@@ -154,6 +154,7 @@ class CompetitionController extends Controller
     {
         Gate::authorize('view', $tournament);
         abort_unless($performance->bout()->whereHas('category', fn ($q) => $q->where('tournament_id', $tournament->id))->exists(), 404);
+        $request->user()->assertCanOperateCourt($tournament, $performance->bout->court_id);
 
         $performance->load(['result', 'scoreSheets.judgeAssignment.user', 'form']);
         $components = DB::table('score_components')->whereIn('score_sheet_id', $performance->scoreSheets->pluck('id'))->get()->groupBy('score_sheet_id');

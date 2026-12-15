@@ -83,6 +83,59 @@ class MultiCourtCompetitionTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'round.scheduled', 'subject_id' => $round->id]);
     }
 
+    public function test_admin_assigns_category_courts_before_draw(): void
+    {
+        $fixture = $this->multiCourtCompetition(8);
+        $firstCourt = $fixture['court_panels'][0];
+        $url = route('operations.category.courts', [$fixture['tournament'], $fixture['category']]);
+
+        $this->actingAs($fixture['admin'])->put($url, ['court_ids' => [$firstCourt['court_id']]])->assertSessionHasNoErrors();
+        $this->post(route('operations.schedule', [$fixture['tournament'], $fixture['category']]), ['courts' => $fixture['court_panels']])->assertSessionHasErrors('operation');
+        $this->post(route('operations.schedule', [$fixture['tournament'], $fixture['category']]), ['courts' => [$firstCourt]])->assertSessionHasNoErrors();
+        $this->put($url, ['court_ids' => [$fixture['court_panels'][1]['court_id']]])->assertSessionHasErrors('operation');
+    }
+
+    public function test_each_operator_sees_and_operates_only_their_assigned_court(): void
+    {
+        $fixture = $this->multiCourtCompetition(8);
+        $firstCourtId = $fixture['court_panels'][0]['court_id'];
+        $secondCourtId = $fixture['court_panels'][1]['court_id'];
+        $fixture['tournament']->users()->updateExistingPivot($fixture['operator']->id, ['court_id' => $firstCourtId]);
+        $secondOperator = User::factory()->create();
+        app(CompetitionSetup::class)->member($fixture['admin'], $fixture['tournament'], [
+            'name' => $secondOperator->name, 'email' => $secondOperator->email, 'role' => 'operator', 'court_id' => $secondCourtId,
+        ]);
+        $this->scheduleOnCourts($fixture);
+
+        $snapshot = app(CompetitionConsole::class)->snapshot($fixture['tournament'], $secondOperator);
+        $this->assertSame([$secondCourtId], collect($snapshot['courts'])->pluck('id')->all());
+        $secondCourtPerformance = Performance::whereHas('bout', fn ($query) => $query->where('court_id', $secondCourtId))->firstOrFail();
+        $firstCourtPerformance = Performance::whereHas('bout', fn ($query) => $query->where('court_id', $firstCourtId))->firstOrFail();
+        $this->actingAs($secondOperator)->post(route('operations.command', [$fixture['tournament'], $firstCourtPerformance]), [
+            'command' => 'start', 'expected_version' => $firstCourtPerformance->version,
+        ])->assertForbidden();
+        $this->post(route('operations.command', [$fixture['tournament'], $secondCourtPerformance]), [
+            'command' => 'start', 'expected_version' => $secondCourtPerformance->version,
+        ])->assertSessionHasNoErrors();
+    }
+
+    public function test_operator_cannot_file_an_appeal_for_another_court(): void
+    {
+        $fixture = $this->multiCourtCompetition(8);
+        $this->scheduleOnCourts($fixture);
+        $otherCourt = $fixture['court_panels'][1]['court_id'];
+        $performance = Performance::whereHas('bout', fn ($query) => $query->where('court_id', $otherCourt))->firstOrFail();
+        $this->approvePerformance($fixture, $performance);
+
+        $this->actingAs($fixture['operator'])->post(route('appeals.store', $fixture['tournament']), [
+            'performance_id' => $performance->id,
+            'expected_version' => $performance->fresh()->version,
+            'representative_name' => 'نماینده تیم',
+            'reason' => 'اعتراض به نمره ثبت شده در زمین دیگر',
+        ])->assertForbidden();
+        $this->get(route('reports.audit', $fixture['tournament']))->assertForbidden();
+    }
+
     public function test_four_courts_run_the_same_knockout_category_and_merge_winners_until_the_final(): void
     {
         $this->travelTo(now()->setDate(2026, 10, 1)->setTime(6, 0));
@@ -94,7 +147,7 @@ class MultiCourtCompetitionTest extends TestCase
         $bouts = $firstRound->bouts()->orderBy('sequence')->get();
         foreach ($bouts->reverse() as $bout) {
             $first = $bout->performances()->orderBy('form_number')->orderBy('id')->firstOrFail();
-            $this->actingAs($fixture['operator'])->post('/tournaments/'.$fixture['tournament']->id.'/performances/'.$first->id.'/command', ['command' => 'start', 'expected_version' => $first->version])->assertSessionHasNoErrors();
+            $runner->command($fixture['admin'], $fixture['tournament'], $first, ['command' => 'start', 'expected_version' => $first->version]);
         }
         $console = app(CompetitionConsole::class)->snapshot($fixture['tournament'], $fixture['admin']);
         $this->assertSame(4, $console['attention']['running']);
@@ -190,7 +243,7 @@ class MultiCourtCompetitionTest extends TestCase
         foreach ($categories as $index => $category) {
             $this->scheduleOnCourts($fixture, [$fixture['court_panels'][$index]], $category);
             $performance = $category->rounds()->firstOrFail()->bouts()->firstOrFail()->performances()->orderBy('id')->firstOrFail();
-            $this->actingAs($fixture['operator'])->post('/tournaments/'.$fixture['tournament']->id.'/performances/'.$performance->id.'/command', ['command' => 'start', 'expected_version' => $performance->version])->assertSessionHasNoErrors();
+            app(RunCompetition::class)->command($fixture['admin'], $fixture['tournament'], $performance, ['command' => 'start', 'expected_version' => $performance->version]);
         }
         $console = app(CompetitionConsole::class)->snapshot($fixture['tournament'], $fixture['admin']);
         $this->assertSame(4, $console['attention']['running']);

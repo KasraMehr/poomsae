@@ -36,9 +36,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/appeals/{appeal}/review', [CompetitionAppealController::class, 'review'])->middleware('panel:admin,operator')->name('appeals.review');
         Route::post('/appeals/{appeal}/decision', [CompetitionAppealController::class, 'decide'])->middleware('panel:admin,operator')->name('appeals.decide');
         Route::post('/appeals/{appeal}/apply', [CompetitionAppealController::class, 'apply'])->middleware('panel:admin,operator')->name('appeals.apply');
-        Route::get('/reports/judges', [CompetitionReportController::class, 'judges'])->middleware('panel:admin,operator')->name('reports.judges');
-        Route::get('/reports/audit', [CompetitionReportController::class, 'audit'])->middleware('panel:admin,operator')->name('reports.audit');
-        Route::get('/reports/medals', [CompetitionReportController::class, 'medals'])->middleware('panel:admin,operator')->name('reports.medals');
+        Route::get('/reports/judges', [CompetitionReportController::class, 'judges'])->middleware('panel:admin')->name('reports.judges');
+        Route::get('/reports/audit', [CompetitionReportController::class, 'audit'])->middleware('panel:admin')->name('reports.audit');
+        Route::get('/reports/medals', [CompetitionReportController::class, 'medals'])->middleware('panel:admin')->name('reports.medals');
         Route::post('/archive', [CompetitionReportController::class, 'archive'])->middleware('panel:admin')->name('tournaments.archive');
         Route::post('/restore', [CompetitionReportController::class, 'restore'])->middleware('panel:admin')->name('tournaments.restore');
         Route::get('/setup', [TournamentController::class, 'setup'])->middleware('panel:admin')->name('tournaments.setup');
@@ -51,9 +51,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/categories/bulk', [OperationsController::class, 'bulkCategories'])->middleware('panel:admin')->name('operations.categories.bulk');
         Route::put('/categories/{category}', [OperationsController::class, 'category'])->middleware('panel:admin')->name('operations.category.update');
         Route::put('/categories/{category}/timing', [OperationsController::class, 'timing'])->middleware('panel:admin')->name('operations.category.timing');
+        Route::put('/categories/{category}/courts', [OperationsController::class, 'assignCategoryCourts'])->middleware('panel:admin')->name('operations.category.courts');
         Route::post('/categories/{category}/entries', [OperationsController::class, 'entry'])->middleware('panel:admin')->name('operations.entry');
         Route::patch('/entries/{entry}/status', [OperationsController::class, 'entryStatus'])->middleware('panel:admin')->name('operations.entry.status');
         Route::put('/entries/{entry}', [OperationsController::class, 'updateEntry'])->middleware('panel:admin')->name('operations.entry.update');
+        Route::put('/entries/{entry}/music', [OperationsController::class, 'updateEntryMusic'])->middleware('panel:admin')->name('operations.entry.music');
         Route::post('/categories/{category}/rounds', [OperationsController::class, 'schedule'])->middleware('panel:admin')->name('operations.schedule');
         Route::post('/categories/{category}/forms/draw', [OperationsController::class, 'drawForms'])->middleware('panel:admin')->name('operations.forms.draw');
         Route::post('/categories/{category}/forms/assign', [OperationsController::class, 'assignForms'])->middleware('panel:admin')->name('operations.forms.assign');
@@ -61,7 +63,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/performances/{performance}/music', [OperationsController::class, 'music'])->middleware('panel:admin,operator')->name('operations.performance.music');
         Route::post('/performances/{performance}/proxy-scores', ProxyScoreController::class)->middleware('panel:operator')->name('operations.proxy-score');
         Route::post('/performances/{performance}/proxy-scores/{scoreSheet}/confirm', [ProxyScoreController::class, 'confirm'])->middleware('panel:operator')->name('operations.proxy-score.confirm');
-        Route::post('/bouts/{bout}/resolve', [OperationsController::class, 'resolve'])->middleware('panel:operator')->name('operations.resolve');
+        Route::post('/bouts/{bout}/resolve', [OperationsController::class, 'resolve'])->middleware('panel:admin,operator')->name('operations.resolve');
         Route::post('/complete', [OperationsController::class, 'complete'])->middleware('panel:admin')->name('operations.complete');
         Route::get('/judge', [JudgingController::class, 'index'])->middleware('panel:judge')->name('judging.index');
         Route::post('/performances/{performance}/scores', [JudgingController::class, 'store'])->middleware('panel:judge')->name('judging.store');
@@ -69,8 +71,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/scoreboard/{view}', [ScoreboardController::class, 'page'])->middleware('panel:display')->name('scoreboard.page');
         Route::get('/rtds', [ScoreboardController::class, 'rtds'])->middleware('panel:display')->name('scoreboard.rtds');
         Route::get('/display-data', [ScoreboardController::class, 'data'])->middleware('panel:display')->name('scoreboard.data');
-        Route::get('/results.csv', [ScoreboardController::class, 'export'])->middleware('panel:admin,operator')->name('scoreboard.export');
-        Route::get('/results', [ScoreboardController::class, 'results'])->middleware('panel:admin,operator')->name('scoreboard.results');
-        Route::get('/results.xlsx', [ScoreboardController::class, 'excel'])->middleware('panel:admin,operator')->name('scoreboard.excel');
+        Route::get('/results.csv', [ScoreboardController::class, 'export'])->middleware('panel:admin')->name('scoreboard.export');
+        Route::get('/results', [ScoreboardController::class, 'results'])->middleware('panel:admin')->name('scoreboard.results');
+        Route::get('/results.xlsx', [ScoreboardController::class, 'excel'])->middleware('panel:admin')->name('scoreboard.excel');
     });
 });

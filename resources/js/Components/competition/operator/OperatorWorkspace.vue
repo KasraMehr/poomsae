@@ -261,14 +261,35 @@ const showOperatorToast = (type, message) => {
 provide("operatorToast", showOperatorToast);
 const detailsDialog = ref(null);
 const manualDialog = ref(null);
+const manualEntryId = ref(null);
 const openDetailsDialog = () => detailsDialog.value?.showModal();
-const openManualDialog = () => manualDialog.value?.showModal();
+const openManualDialog = () => {
+    manualEntryId.value = performance.value?.entry_id ?? null;
+    manualDialog.value?.showModal();
+};
 watch([courtId, matchId], () => manualDialog.value?.close());
+const manualCandidates = computed(() => {
+    if (court.value?.active?.bout_id !== match.value?.id || court.value.active.status !== "scoring") return [];
+    if (category.value?.execution_mode !== "simultaneous") return [court.value.active];
+
+    const active = court.value.active;
+    const boutPerformances = category.value?.rounds
+        ?.flatMap((round) => round.bouts ?? [])
+        .find((item) => item.id === match.value.id)?.performances ?? [];
+
+    return boutPerformances
+        .filter((item) => item.form_number === active.form_number && item.status === "scoring")
+        .map((item) => item.id === active.id ? active : {
+            ...item,
+            judges: active.judges,
+            judge_count: active.judge_count,
+            entry_name: match.value.entries?.find((entry) => entry.id === item.entry_id)?.name ?? "—",
+        });
+});
 const manualPerformance = computed(() =>
-    court.value?.active?.id === performance.value?.id &&
-    performance.value?.status === "scoring"
-        ? performance.value
-        : null,
+    manualCandidates.value.find((item) => item.entry_id === manualEntryId.value)
+    ?? manualCandidates.value[0]
+    ?? null,
 );
 const judges = computed(() =>
     (bout.value?.judges ?? []).map((judge) => ({
@@ -986,8 +1007,16 @@ const time = (value) =>
                 </button>
             </div>
             <div class="operator-modal-body">
+                <div v-if="manualCandidates.length > 1" class="operator-manual-entry-select" role="group" aria-label="Select athlete for manual score">
+                    <button v-for="candidate in manualCandidates" :key="candidate.id" type="button"
+                        :aria-pressed="manualPerformance?.id === candidate.id"
+                        @click="manualEntryId = candidate.entry_id">
+                        {{ candidate.entry_name }}
+                    </button>
+                </div>
                 <ManualScorePanel
                     v-if="manualPerformance"
+                    :key="manualPerformance.id"
                     :performance="manualPerformance"
                     :rules="category?.rules ?? {}"
                     :base="urls.base"

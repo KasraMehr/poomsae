@@ -56,6 +56,9 @@ class UpdateCompetitionSettingsRequest extends FormRequest
                 'members.*.club' => ['nullable', 'string', 'max:100'],
                 'members.*.country_code' => ['nullable', 'string', 'max:8'],
             ],
+            'updateEntryMusic' => [
+                'music' => ['required', 'file', 'mimes:mp3,wav,m4a', 'max:20480'],
+            ],
             default => [],
         };
     }

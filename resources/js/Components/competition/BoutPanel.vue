@@ -13,6 +13,7 @@ const props = defineProps({
     tournament: Object,
     base: String,
     canOperate: Boolean,
+    canCancel: { type: Boolean, default: false },
     theme: { type: String, default: "light" },
 });
 const action = useForm({ command: "", expected_version: 1 });
@@ -23,6 +24,15 @@ const walkover = useForm({
     decision_type: "walkover",
     confirmed: false,
 });
+const reschedule = useForm({ reason: "", decision_type: "reschedule" });
+const rescheduleBout = () => reschedule.post(props.base + "/bouts/" + props.bout.id + "/resolve", { preserveScroll: true });
+const administrativeScore = useForm({
+    reason: "",
+    decision_type: "administrative_score",
+    scores: Object.fromEntries(props.bout.entries.map((entry) => [entry.id, ""])),
+});
+const submitAdministrativeScore = () => administrativeScore.post(props.base + "/bouts/" + props.bout.id + "/resolve", { preserveScroll: true });
+const maximumAdministrativeScore = computed(() => props.category.rules?.aggregation === "sum_two_forms" ? 20 : 10);
 const now = usePerformanceClock(() => props.bout.performances[0]?.server_now);
 // Calculate shared rest time for simultaneous knockout performances.
 const restFor = (performance) =>
@@ -75,12 +85,12 @@ const nextPerformanceId = computed(() => {
               .flatMap((bout) =>
                   bout.performances.map((performance) => ({
                       ...performance,
-                      bout_sequence: bout.sequence,
+                      bout_sequence: bout.queue_sequence,
                   })),
               )
         : props.bout.performances.map((performance) => ({
               ...performance,
-              bout_sequence: props.bout.sequence,
+              bout_sequence: props.bout.queue_sequence,
           }));
     performances.sort((a, b) =>
         props.category.score_based &&
@@ -439,15 +449,42 @@ const badgeBase = "inline-block rounded-[5px] px-[9px] py-[3px] text-[10px]";
             </section>
         </div>
         <FormErrors :errors="action.errors" />
+        <p v-if="bout.resolution_reason?.startsWith('تغییر برنامه:')" class="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+            {{ bout.resolution_reason }} · بازی همچنان در صف اجرا است.
+        </p>
+        <details v-if="canCancel && bout.status === 'pending' && bout.performances.every(p => p.status === 'pending')" class="mt-5 border-t border-[#e2e8de] pt-3">
+            <summary>تغییر برنامهٔ بازی</summary>
+            <form class="mt-3 grid gap-3" @submit.prevent="rescheduleBout">
+                <p class="text-xs text-amber-800">این بازی به انتهای صف همین رده در این زمین منتقل می‌شود و نتیجه‌ای برای آن ثبت نمی‌شود.</p>
+                <label :for="'reschedule-reason-' + bout.id">دلیل تغییر برنامه</label>
+                <textarea :id="'reschedule-reason-' + bout.id" v-model="reschedule.reason" required minlength="5" maxlength="900"></textarea>
+                <FormErrors :errors="reschedule.errors" />
+                <button type="submit" :class="[btnBase, btnSecondary, btnSize]" :disabled="reschedule.processing">انتقال به انتهای صف</button>
+            </form>
+        </details>
+        <details v-if="(canOperate || canCancel) && bout.status === 'pending' && bout.performances.every(p => p.status === 'pending')" class="mt-5 border-t border-[#e2e8de] pt-3">
+            <summary>ثبت امتیاز بدون اجرای بازی</summary>
+            <form class="mt-3 grid gap-3" @submit.prevent="submitAdministrativeScore">
+                <p class="text-xs text-amber-800">امتیاز نهایی هر طرف را ثبت کنید. در بازی دو نفره، برنده از امتیاز بالاتر تعیین می‌شود.</p>
+                <div v-for="entry in bout.entries" :key="entry.id">
+                    <label :for="'administrative-score-' + bout.id + '-' + entry.id">امتیاز {{ entry.name }}</label>
+                    <input :id="'administrative-score-' + bout.id + '-' + entry.id" v-model="administrativeScore.scores[entry.id]" type="number" step="0.000001" min="0" :max="maximumAdministrativeScore" required />
+                </div>
+                <label :for="'administrative-reason-' + bout.id">دلیل ثبت امتیاز بدون اجرا</label>
+                <textarea :id="'administrative-reason-' + bout.id" v-model="administrativeScore.reason" required minlength="5" maxlength="900"></textarea>
+                <FormErrors :errors="administrativeScore.errors" />
+                <button type="submit" :class="[btnBase, btnSecondary, btnSize]" :disabled="administrativeScore.processing">ثبت امتیاز و نتیجه</button>
+            </form>
+        </details>
         <details
             v-if="
-                canOperate &&
+                (canOperate || canCancel) &&
                 ['pending', 'running'].includes(bout.status) &&
                 bout.performances.some((p) => p.status !== 'approved')
             "
             class="mt-5 border-t border-[#e2e8de] pt-3"
         >
-            <summary>Withdrawal or absence</summary>
+            <summary>{{ canCancel ? 'تعیین نتیجه بدون اجرای بازی' : 'Withdrawal or absence' }}</summary>
             <form @submit.prevent="submitWalkover">
                 <template v-if="bout.entries.length === 2">
                     <label :for="'walkover-winner-' + bout.id" class="mt-[15px]"

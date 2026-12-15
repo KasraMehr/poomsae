@@ -206,7 +206,7 @@ class PublishedScoreCorrectionTest extends TestCase
 
         $this->actingAs($fixture['operator'])->post(route('operations.proxy-score', [$fixture['tournament'], $fixture['performance']]), $this->correction($fixture))->assertRedirect()->assertSessionHasNoErrors();
 
-        $snapshot = app(CompetitionView::class)->snapshot($fixture['tournament']->fresh(), $fixture['operator']);
+        $snapshot = app(CompetitionView::class)->snapshot($fixture['tournament']->fresh(), $fixture['admin']);
         $standing = collect($snapshot['categories'][0]['standings'])->firstWhere('id', $entryId);
         $this->assertSame('19.000000', $standing['score']);
         $this->assertSame(2, $standing['rank']);

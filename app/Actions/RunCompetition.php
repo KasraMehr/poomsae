@@ -29,6 +29,7 @@ class RunCompetition
             $category = Category::lockForUpdate()->findOrFail($bout->category_id);
             $round = CompetitionRound::lockForUpdate()->findOrFail($bout->competition_round_id);
             abort_unless($category->tournament_id === $tournament->id, 404);
+            $actor->assertCanOperateCourt($tournament, $bout->court_id);
             abort_unless($performance->version === (int) $data['expected_version'], 409, 'وضعیت اجرا تغییر کرده؛ صفحه را تازه کنید.');
             $this->setup->check(in_array($tournament->status, ['ready', 'running']), 'مسابقه آماده یا در حال برگزاری نیست.');
             $this->setup->check(in_array($data['command'], ['start', 'finish', 'approve'], true), 'فرمان اجرا معتبر نیست.');
@@ -196,7 +197,7 @@ class RunCompetition
     {
         $soloRound = $category->format === 'round_robin' && $bout->entries()->count() === 1;
         $ordered = $soloRound
-            ? $bout->round->bouts()->where('court_id', $bout->court_id)->with('performances')->orderBy('sequence')->get()->flatMap(fn ($roundBout) => $roundBout->performances->map(fn ($item) => ['performance' => $item, 'bout_sequence' => $roundBout->sequence]))
+            ? $bout->round->bouts()->where('court_id', $bout->court_id)->with('performances')->orderBy('sequence')->get()->flatMap(fn ($roundBout) => $roundBout->performances->map(fn ($item) => ['performance' => $item, 'bout_sequence' => $roundBout->queue_sequence ?? $roundBout->sequence]))
             : $bout->performances()->get()->map(fn ($item) => ['performance' => $item, 'bout_sequence' => $bout->sequence]);
         $ordered = $ordered->sortBy(function (array $item) use ($soloRound, $category): string {
             $form = $item['performance']->form_number;
@@ -332,15 +333,54 @@ class RunCompetition
             $tournament = Tournament::lockForUpdate()->findOrFail($tournament->id);
             $bout = Bout::with('category', 'round')->findOrFail($bout->id);
             abort_unless($bout->category->tournament_id === $tournament->id, 404);
+            $actor->assertCanOperateCourt($tournament, $bout->court_id);
             $this->setup->check(! CompetitionAppeal::open()->whereHas('performance', fn ($query) => $query->where('bout_id', $bout->id))->exists(), 'پیش از تعیین برنده، اعتراض‌های باز این رقابت را تعیین تکلیف کنید.');
             $decisionType = $data['decision_type'] ?? 'tie';
-            $this->setup->check(in_array($decisionType, ['tie', 'walkover'], true), 'نوع تصمیم رقابت معتبر نیست.');
+            $this->setup->check(in_array($decisionType, ['tie', 'walkover', 'reschedule', 'administrative_score'], true), 'نوع تصمیم رقابت معتبر نیست.');
             $walkover = $decisionType === 'walkover';
+            $reschedule = $decisionType === 'reschedule';
+            $administrativeScore = $decisionType === 'administrative_score';
             $entryCount = $bout->entries()->count();
-            $this->setup->check($walkover ? in_array($entryCount, [1, 2], true) : $entryCount === 2, $walkover ? 'انصراف فقط برای رقابت یک یا دو نفره است.' : 'تعیین برنده فقط برای رقابت دو نفره است.');
+            $this->setup->check($walkover || $reschedule || $administrativeScore ? in_array($entryCount, [1, 2], true) : $entryCount === 2, $walkover || $reschedule || $administrativeScore ? 'این تصمیم فقط برای رقابت یک یا دو نفره است.' : 'تعیین برنده فقط برای رقابت دو نفره است.');
             $this->setup->check(in_array($tournament->status, ['ready', 'running']) && in_array($bout->status, ['pending', 'running']), 'رقابت برای تعیین برنده باز نیست.');
 
-            if ($walkover) {
+            if ($reschedule) {
+                Gate::forUser($actor)->authorize('update', $tournament);
+                $this->setup->check($bout->status === 'pending' && ! $bout->performances()->where(fn ($query) => $query->where('status', '!=', 'pending')->orWhereNotNull('started_at'))->exists(), 'فقط بازی شروع‌نشده قابل انتقال در برنامه است.');
+                $nextSequence = $bout->round->bouts()->where('court_id', $bout->court_id)->get()->max(fn (Bout $item) => $item->queue_sequence ?? $item->sequence) + 1;
+                $bout->update(['queue_sequence' => $nextSequence, 'resolution_reason' => 'تغییر برنامه: '.$data['reason']]);
+                $this->setup->audit($actor, $tournament, 'bout.rescheduled', 'bout', $bout->id, ['reason' => $data['reason'], 'queue_sequence' => $nextSequence]);
+
+                return;
+            } elseif ($administrativeScore) {
+                $this->setup->check($bout->status === 'pending' && ! $bout->performances()->where(fn ($query) => $query->where('status', '!=', 'pending')->orWhereNotNull('started_at'))->exists(), 'ثبت امتیاز اداری فقط پیش از شروع بازی مجاز است.');
+                $entryIds = $bout->entries()->pluck('entries.id')->map(fn ($id) => (int) $id)->all();
+                $inputScores = $data['scores'] ?? [];
+                $this->setup->check(count($inputScores) === count($entryIds) && array_diff(array_map('intval', array_keys($inputScores)), $entryIds) === [], 'برای همهٔ طرف‌های همین بازی امتیاز وارد کنید.');
+                $maxMicros = ($bout->category->scoringRuleSet?->definition['aggregation'] ?? null) === 'sum_two_forms' ? 20000000 : 10000000;
+                $scores = [];
+                foreach ($entryIds as $entryId) {
+                    $value = (string) $inputScores[$entryId];
+                    $this->setup->check((bool) preg_match('/^\d{1,2}(?:\.\d{1,6})?$/D', $value), 'قالب امتیاز معتبر نیست.');
+                    $micros = $this->calculator->micros($value);
+                    $this->setup->check($micros >= 0 && $micros <= $maxMicros, 'امتیاز از محدودهٔ مجاز فراتر است.');
+                    $scores[$entryId] = $this->calculator->format($micros);
+                }
+                $winnerEntryId = null;
+                if ($entryCount === 2) {
+                    $this->setup->check(count(array_unique($scores)) === 2, 'برای تعیین برنده، امتیاز دو طرف باید متفاوت باشد.');
+                    $winnerEntryId = $this->calculator->micros($scores[$entryIds[0]]) > $this->calculator->micros($scores[$entryIds[1]]) ? $entryIds[0] : $entryIds[1];
+                }
+                foreach ($bout->performances as $performance) {
+                    $performance->update(['status' => 'cancelled', 'version' => $performance->version + 1]);
+                }
+                $bout->administrative_scores = $scores;
+                $reason = 'امتیاز اداری بدون اجرا: '.$data['reason'];
+                $tournament->update(['status' => 'running']);
+                if ($bout->round->started_at === null) {
+                    $bout->round->update(['status' => 'running', 'started_at' => now()]);
+                }
+            } elseif ($walkover) {
                 $this->setup->check(filter_var($data['confirmed'] ?? false, FILTER_VALIDATE_BOOLEAN), 'لغو اجراهای باقی‌مانده را تأیید کنید.');
                 $this->setup->check($bout->performances()->where('status', '!=', 'approved')->exists(), 'برای رقابت با تمام نتایج تأییدشده از تعیین تساوی استفاده کنید.');
                 if ($entryCount === 2) {
@@ -370,12 +410,12 @@ class RunCompetition
                 $reason = $data['reason'];
             }
 
-            $bout->update(['status' => 'completed', 'winner_entry_id' => $winnerEntryId, 'resolved_by' => $actor->id, 'resolution_reason' => $reason]);
+            $bout->update(['status' => 'completed', 'winner_entry_id' => $winnerEntryId, 'resolved_by' => $actor->id, 'resolution_reason' => $reason, 'administrative_scores' => $bout->administrative_scores]);
             $this->completeRound($actor, $tournament, $bout);
-            if (! $walkover) {
+            if (! $walkover && ! $administrativeScore) {
                 $this->synchronizeAdvancement($actor, $tournament, $bout, $reason);
             }
-            $this->setup->audit($actor, $tournament, $walkover ? 'bout.walkover' : 'bout.tie_resolved', 'bout', $bout->id, [...$data, 'reason' => $reason, 'winner_entry_id' => $winnerEntryId]);
+            $this->setup->audit($actor, $tournament, $administrativeScore ? 'bout.administrative_score' : ($walkover ? 'bout.walkover' : 'bout.tie_resolved'), 'bout', $bout->id, [...$data, 'reason' => $reason, 'winner_entry_id' => $winnerEntryId]);
         }, 3);
     }
 

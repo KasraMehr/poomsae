@@ -59,8 +59,8 @@ class CompetitionDisplay
                                 'status' => $active ? ($performances->contains('status', 'running') ? 'running' : 'scoring') : 'pending',
                                 'ready' => $round['forms_ready'] && $round['previous_completed'],
                                 'order' => $category['format'] === 'round_robin' && $category['performance_order'] === 'phased'
-                                    ? sprintf('%02d-%06d-%010d', $performance['form_number'], $bout['sequence'], $performance['id'])
-                                    : sprintf('%06d-%02d-%010d', $bout['sequence'], $performance['form_number'], $performance['id']),
+                                    ? sprintf('%02d-%06d-%010d', $performance['form_number'], $bout['queue_sequence'], $performance['id'])
+                                    : sprintf('%06d-%02d-%010d', $bout['queue_sequence'], $performance['form_number'], $performance['id']),
                             ];
                         }
                         if ($bout['status'] === 'running' && collect($bout['performances'])->isNotEmpty() && collect($bout['performances'])->every(fn (array $performance) => $performance['status'] === 'approved')) {
@@ -75,7 +75,7 @@ class CompetitionDisplay
             $courts = collect($snapshot['courts'])->map(function (array $court) use ($items, $decisions, $snapshot): array {
                 $courtItems = collect($items)->where('court_id', $court['id']);
                 $previousBout = collect($snapshot['categories'])->flatMap(fn (array $category) => collect($category['rounds'])->flatMap(fn (array $round) => $round['bouts']))
-                    ->filter(fn (array $bout): bool => $bout['court_id'] === $court['id'] && $bout['status'] === 'completed')
+                    ->filter(fn (array $bout): bool => $bout['court_id'] === $court['id'] && $bout['status'] === 'completed' && ! str_starts_with($bout['resolution_reason'] ?? '', 'لغو بازی:'))
                     ->sortBy(fn (array $bout): string => collect($bout['performances'])->max('result_published_at').sprintf('-%010d', $bout['id']))->last();
                 $current = $courtItems->first(fn (array $item) => in_array($item['status'], ['running', 'scoring'], true))
                     ?? collect($decisions)->firstWhere('court_id', $court['id']);

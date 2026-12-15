@@ -82,6 +82,21 @@ class CompetitionSetup
         });
     }
 
+    /** @param array<int, int> $courtIds */
+    public function assignCategoryCourts(User $actor, Tournament $tournament, Category $category, array $courtIds): void
+    {
+        $this->locked($actor, $tournament, function (Tournament $tournament) use ($actor, $category, $courtIds): void {
+            $category = Category::lockForUpdate()->findOrFail($category->id);
+            abort_unless($category->tournament_id === $tournament->id, 404);
+            $this->editable($category);
+            $this->check(! $category->rounds()->whereNotNull('forms_drawn_at')->exists(), 'بعد از قرعهٔ فرم‌ها تغییر زمین‌های رده مجاز نیست.');
+            $this->check($tournament->courts()->whereIn('id', $courtIds)->count() === count($courtIds), 'زمین‌ها باید متعلق به همین مسابقه باشند.');
+            $before = ['court_ids' => $category->allowed_court_ids ? json_decode($category->allowed_court_ids, true, 512, JSON_THROW_ON_ERROR) : null];
+            $category->forceFill(['allowed_court_ids' => json_encode(array_values($courtIds), JSON_THROW_ON_ERROR)])->save();
+            $this->audit($actor, $tournament, 'category.courts_assigned', 'category', $category->id, ['court_ids' => array_values($courtIds)], $before);
+        });
+    }
+
     public function member(User $actor, Tournament $tournament, array $data): void
     {
         $this->locked($actor, $tournament, function (Tournament $tournament) use ($actor, $data): void {
@@ -94,15 +109,27 @@ class CompetitionSetup
             $this->check(! $user->is_admin, 'حساب مدیر سامانه نمی‌تواند نقش داور، اپراتور یا نمایشگر بگیرد.');
             $existingRole = DB::table('tournament_user')->where('user_id', $user->id)->value('role');
             $this->check($existingRole === null || $existingRole === $data['role'], 'هر حساب فقط می‌تواند یک نوع پنل داشته باشد.');
+            $courtId = $data['role'] === 'operator' ? $this->operatorCourtId($tournament, $data) : null;
             if ($data['role'] === 'operator') {
                 $this->check(
-                    ! DB::table('tournament_user')->where('tournament_id', $tournament->id)->where('role', 'operator')->exists(),
-                    'هر مسابقه فقط می‌تواند یک اپراتور داشته باشد.'
+                    ! DB::table('tournament_user')->where('tournament_id', $tournament->id)->where('role', 'operator')->where(fn ($query) => $query->whereNull('court_id')->orWhere('court_id', $courtId))->exists(),
+                    'برای این زمین اپراتور دیگری ثبت شده است.'
                 );
             }
-            DB::table('tournament_user')->insertOrIgnore(['tournament_id' => $tournament->id, 'user_id' => $user->id, 'role' => $data['role'], 'created_at' => now(), 'updated_at' => now()]);
-            $this->audit($actor, $tournament, 'member.added', 'user', $user->id, ['role' => $data['role']]);
+            DB::table('tournament_user')->insertOrIgnore(['tournament_id' => $tournament->id, 'user_id' => $user->id, 'role' => $data['role'], 'court_id' => $courtId, 'created_at' => now(), 'updated_at' => now()]);
+            $this->audit($actor, $tournament, 'member.added', 'user', $user->id, ['role' => $data['role'], 'court_id' => $courtId]);
         });
+    }
+
+    private function operatorCourtId(Tournament $tournament, array $data): int
+    {
+        $courtId = $data['court_id'] ?? null;
+        if ($courtId === null && $tournament->courts()->count() === 1) {
+            $courtId = $tournament->courts()->value('id');
+        }
+        $this->check($courtId !== null && $tournament->courts()->whereKey($courtId)->exists(), 'زمین اپراتور را انتخاب کنید.');
+
+        return (int) $courtId;
     }
 
     public function updateMember(User $actor, Tournament $tournament, User $user, array $data): void
@@ -113,22 +140,21 @@ class CompetitionSetup
             $this->check(! $user->is_admin, 'حساب مدیر سامانه قابل ویرایش در تیم برگزاری نیست.');
             $newRole = $data['role'];
             $this->check(! DB::table('tournament_user')->where('user_id', $user->id)->where('tournament_id', '!=', $tournament->id)->where('role', '!=', $newRole)->exists(), 'این حساب در مسابقهٔ دیگری نوع پنل متفاوتی دارد.');
-            if ($newRole === 'operator' && $membership->role !== 'operator') {
-                $this->check(! DB::table('tournament_user')->where('tournament_id', $tournament->id)->where('role', 'operator')->exists(), 'هر مسابقه فقط می‌تواند یک اپراتور داشته باشد.');
+            $courtId = $newRole === 'operator' ? $this->operatorCourtId($tournament, $data) : null;
+            if ($newRole === 'operator') {
+                $this->check(! DB::table('tournament_user')->where('tournament_id', $tournament->id)->where('user_id', '!=', $user->id)->where('role', 'operator')->where(fn ($query) => $query->whereNull('court_id')->orWhere('court_id', $courtId))->exists(), 'برای این زمین اپراتور دیگری ثبت شده است.');
             }
             if ($membership->role === 'judge' && $newRole !== 'judge') {
                 $this->check(! DB::table('judge_assignments')->join('bouts', 'bouts.id', '=', 'judge_assignments.bout_id')->join('competition_rounds', 'competition_rounds.id', '=', 'bouts.competition_round_id')->join('categories', 'categories.id', '=', 'competition_rounds.category_id')->where('categories.tournament_id', $tournament->id)->where('judge_assignments.user_id', $user->id)->exists(), 'داور به رقابت‌ها اختصاص یافته است؛ نقش او قابل تغییر نیست.');
             }
-            $before = ['name' => $user->name, 'email' => $user->email, 'role' => $membership->role];
+            $before = ['name' => $user->name, 'email' => $user->email, 'role' => $membership->role, 'court_id' => $membership->court_id];
             $updates = ['name' => $data['name'], 'email' => $data['email']];
             if (! empty($data['password'])) {
                 $updates['password'] = $data['password'];
             }
             $user->update($updates);
-            if ($membership->role !== $newRole) {
-                DB::table('tournament_user')->where('tournament_id', $tournament->id)->where('user_id', $user->id)->update(['role' => $newRole, 'updated_at' => now()]);
-            }
-            $this->audit($actor, $tournament, 'member.updated', 'user', $user->id, ['name' => $user->name, 'email' => $user->email, 'role' => $newRole], $before);
+            DB::table('tournament_user')->where('tournament_id', $tournament->id)->where('user_id', $user->id)->update(['role' => $newRole, 'court_id' => $courtId, 'updated_at' => now()]);
+            $this->audit($actor, $tournament, 'member.updated', 'user', $user->id, ['name' => $user->name, 'email' => $user->email, 'role' => $newRole, 'court_id' => $courtId], $before);
         });
     }
 

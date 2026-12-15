@@ -51,6 +51,13 @@ class OperationsController extends Controller
         return back()->with('success', 'اطلاعات ورزشکار ویرایش شد.');
     }
 
+    public function updateEntryMusic(UpdateCompetitionSettingsRequest $request, Tournament $tournament, Entry $entry, UpdateCompetitionSettings $settings): RedirectResponse
+    {
+        $settings->entryMusic($request->user(), $tournament, $entry, $request->file('music'));
+
+        return back()->with('success', 'آهنگ اجرای ابداعی ذخیره شد.');
+    }
+
     public function court(CompetitionSetupRequest $request, Tournament $tournament, CompetitionSetup $setup): RedirectResponse
     {
         $setup->court($request->user(), $tournament, $request->validated());
@@ -91,6 +98,13 @@ class OperationsController extends Controller
         $setup->category($request->user(), $tournament, $request->validated(), $category);
 
         return back()->with('success', 'رده و تنظیمات محاسبه ذخیره شد.');
+    }
+
+    public function assignCategoryCourts(CompetitionSetupRequest $request, Tournament $tournament, Category $category, CompetitionSetup $setup): RedirectResponse
+    {
+        $setup->assignCategoryCourts($request->user(), $tournament, $category, $request->validated('court_ids'));
+
+        return back()->with('success', 'زمین‌های مجاز رده ذخیره شد.');
     }
 
     public function entry(CompetitionSetupRequest $request, Tournament $tournament, Category $category, CompetitionSetup $setup): RedirectResponse
@@ -141,6 +155,7 @@ class OperationsController extends Controller
     {
         Gate::forUser($request->user())->authorize('operate', $tournament);
         abort_unless($performance->bout()->whereHas('category', fn ($query) => $query->where('tournament_id', $tournament->id))->exists(), 404);
+        $request->user()->assertCanOperateCourt($tournament, $performance->bout->court_id);
         abort_unless($performance->music_path && Storage::disk('local')->exists($performance->music_path), 404);
 
         return response()->file(Storage::disk('local')->path($performance->music_path));
@@ -150,7 +165,12 @@ class OperationsController extends Controller
     {
         $run->resolve($request->user(), $tournament, $bout, $request->validated());
 
-        return back()->with('success', $request->validated('decision_type') === 'walkover' ? 'انصراف ثبت و اجراهای باقی‌مانده لغو شد.' : 'تصمیم تساوی ثبت شد.');
+        return back()->with('success', match ($request->validated('decision_type')) {
+            'walkover' => 'انصراف ثبت و اجراهای باقی‌مانده لغو شد.',
+            'reschedule' => 'بازی به انتهای صف همان رده و زمین منتقل شد.',
+            'administrative_score' => 'امتیاز اداری بدون اجرا ثبت شد.',
+            default => 'تصمیم تساوی ثبت شد.',
+        });
     }
 
     public function complete(Request $request, Tournament $tournament, RunCompetition $run): RedirectResponse

@@ -2467,3 +2467,9 @@
     }
 
 }
+.operator-manual-entry-select{display:flex;flex-wrap:wrap;gap:8px;padding:14px 18px 0}
+.operator-manual-entry-select button{min-height:40px;padding:8px 14px;border:1px solid #bac7d8;border-radius:8px;background:#fff;color:#20364f;font-weight:700}
+.operator-manual-entry-select button[aria-pressed="true"]{border-color:#1d466c;background:#e6f0fa;color:#12375b}
+.operator-live-music{display:flex;align-items:center;gap:12px;padding:8px 14px;border:1px solid #37516b;border-radius:10px;background:#10273d;color:#d9e8f4;font-size:12px}
+.operator-live-music audio{flex:1;max-width:440px;height:36px}
+.operator-live-music span{color:#a7bacb}

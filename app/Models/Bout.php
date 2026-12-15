@@ -8,9 +8,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['competition_round_id', 'category_id', 'court_id', 'sequence', 'status', 'winner_entry_id', 'resolved_by', 'resolution_reason'])]
+#[Fillable(['competition_round_id', 'category_id', 'court_id', 'sequence', 'queue_sequence', 'status', 'winner_entry_id', 'resolved_by', 'resolution_reason', 'administrative_scores'])]
 class Bout extends Model
 {
+    protected function casts(): array
+    {
+        return ['administrative_scores' => 'array'];
+    }
+
     public function round(): BelongsTo
     {
         return $this->belongsTo(CompetitionRound::class, 'competition_round_id');

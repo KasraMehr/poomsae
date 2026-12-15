@@ -37,7 +37,7 @@ trait CreatesCompetition
         }
         $judges = User::factory()->count($judgeCount)->create();
         $operator = User::factory()->create();
-        $tournament->users()->attach($operator->id, ['role' => 'operator']);
+        $tournament->users()->attach($operator->id, ['role' => 'operator', 'court_id' => $tournament->courts()->firstOrFail()->id]);
         foreach ($judges as $judge) {
             $tournament->users()->attach($judge->id, ['role' => 'judge']);
         }

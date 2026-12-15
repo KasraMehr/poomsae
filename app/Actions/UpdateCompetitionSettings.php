@@ -7,6 +7,8 @@ use App\Models\Court;
 use App\Models\Entry;
 use App\Models\Tournament;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 class UpdateCompetitionSettings
 {
@@ -72,5 +74,25 @@ class UpdateCompetitionSettings
             $entry->update(['display_name' => implode(' / ', array_map(fn (array $member): string => $member['first_name'].' '.$member['last_name'], $members))]);
             $this->setup->audit($actor, $tournament, 'entry.updated', 'entry', $entry->id, ['display_name' => $entry->display_name, 'members' => $members], $before);
         });
+    }
+
+    public function entryMusic(User $actor, Tournament $tournament, Entry $entry, UploadedFile $music): void
+    {
+        $previousPath = $this->setup->locked($actor, $tournament, function (Tournament $tournament) use ($actor, $entry, $music): ?string {
+            $entry = Entry::lockForUpdate()->findOrFail($entry->id);
+            abort_unless($entry->category->tournament_id === $tournament->id, 404);
+            $this->setup->check($entry->category->discipline === 'freestyle', 'آهنگ فقط برای فرم ابداعی قابل انتخاب است.');
+            $this->setup->check(! $entry->performances()->whereNotNull('started_at')->exists(), 'بعد از شروع اجرا، آهنگ این ورودی قابل تغییر نیست.');
+            $previousPath = $entry->music_path;
+            $musicPath = $music->store('competition-music', 'local');
+            $entry->update(['music_path' => $musicPath]);
+            $entry->performances()->where('status', 'pending')->update(['music_path' => $musicPath]);
+            $this->setup->audit($actor, $tournament, 'entry.music_updated', 'entry', $entry->id, ['music_path' => $musicPath], ['music_path' => $previousPath]);
+
+            return $previousPath;
+        });
+        if ($previousPath !== null) {
+            Storage::disk('local')->delete($previousPath);
+        }
     }
 }

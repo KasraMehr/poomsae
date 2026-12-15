@@ -42,7 +42,7 @@ class CompetitionView
             $formScores = [];
             $scoreBased = $category->format === 'round_robin' && $category->rounds->flatMap(fn ($round) => $round->bouts)->every(fn ($bout) => $bout->entries->count() === 1);
             $rounds = $category->rounds->sortBy('sequence')->map(function ($round) use ($actor, $display, $operate, $components, $revisions, &$wins, &$played, &$scores, &$presentationScores, &$restoredScores, &$withdrawn, &$formScores, $scoreBased, $category, $standingsRoundId, $lastStartedSequence, $tournament, $lastEnded, $appeals) {
-                $bouts = $round->bouts->sortBy('sequence')->map(function ($bout) use ($actor, $display, $operate, $components, $revisions, &$wins, &$played, &$scores, &$presentationScores, &$restoredScores, &$withdrawn, &$formScores, $scoreBased, $category, $round, $standingsRoundId, $lastEnded, $appeals) {
+                $bouts = $round->bouts->sortBy(fn ($bout) => $bout->queue_sequence ?? $bout->sequence)->map(function ($bout) use ($actor, $display, $operate, $components, $revisions, &$wins, &$played, &$scores, &$presentationScores, &$restoredScores, &$withdrawn, &$formScores, $scoreBased, $category, $round, $standingsRoundId, $lastEnded, $appeals) {
                     $ownJudge = $actor ? $bout->judges->firstWhere('user_id', $actor->id) : null;
                     $totals = [];
                     $presentationTotals = [];
@@ -60,6 +60,9 @@ class CompetitionView
                                 $restoredTotals[$entryId] = $aggregation === 'mean_two_forms' ? intdiv($restoredSum + 1, 2) : $restoredSum;
                             }
                         }
+                    }
+                    if ($bout->administrative_scores !== null) {
+                        $totals = $bout->administrative_scores;
                     }
                     if ($round->id === $standingsRoundId) {
                         foreach ($bout->performances->groupBy('entry_id') as $entryId => $forms) {
@@ -89,7 +92,7 @@ class CompetitionView
                     }
 
                     return [
-                        'id' => $bout->id, 'sequence' => $bout->sequence, 'court_id' => $bout->court_id, 'status' => $bout->status, 'winner_entry_id' => $bout->winner_entry_id, 'resolution_reason' => $bout->resolution_reason,
+                        'id' => $bout->id, 'sequence' => $bout->sequence, 'queue_sequence' => $bout->queue_sequence ?? $bout->sequence, 'court_id' => $bout->court_id, 'status' => $bout->status, 'winner_entry_id' => $bout->winner_entry_id, 'resolution_reason' => $bout->resolution_reason, 'administrative_scores' => $bout->administrative_scores,
                         'entries' => $bout->entries->map(function ($entry) {
                             $firstAthlete = $entry->athletes->first();
                             $countryCode = $firstAthlete?->country_code ?? ($firstAthlete?->club && strlen(trim($firstAthlete->club)) <= 4 && preg_match('/^[A-Za-z]+$/', trim($firstAthlete->club)) ? strtoupper(trim($firstAthlete->club)) : null);
@@ -331,12 +334,14 @@ class CompetitionView
                 'display_label' => strtoupper(($category->gender === 'male' ? 'MALE' : ($category->gender === 'female' ? 'FEMALE' : $category->gender)).($category->maximum_age ? '-UNDER '.$category->maximum_age : ($category->minimum_age ? '-OVER '.$category->minimum_age : ''))),
                 'gender' => $category->gender, 'minimum_age' => $category->minimum_age, 'maximum_age' => $category->maximum_age,
                 'format' => $category->format, 'discipline' => $category->discipline, 'entry_type' => $category->entry_type, 'forms_per_round' => $category->forms_per_round, 'execution_mode' => $category->execution_mode, 'performance_order' => $category->performance_order, 'score_based' => $scoreBased, 'judge_count' => $category->judge_count, 'rules' => $category->scoringRuleSet?->definition, 'form_names' => $category->form_sequence ? collect($category->form_sequence)->map(fn ($id) => $category->forms->firstWhere('id', $id)?->name)->all() : [],
+                'allowed_court_ids' => $category->allowed_court_ids ? json_decode($category->allowed_court_ids, true, 512, JSON_THROW_ON_ERROR) : null,
                 'entries' => $category->entries->map(fn ($e) => [
                     'id' => $e->id,
                     'name' => $e->display_name,
                     'short_name' => $e->athletes->first()?->short_name ?? $e->display_name,
                     'country_code' => $e->athletes->first()?->country_code ?? ($e->athletes->first()?->club && strlen(trim($e->athletes->first()->club)) <= 4 && preg_match('/^[A-Za-z]+$/', trim($e->athletes->first()->club)) ? strtoupper(trim($e->athletes->first()->club)) : null),
                     'status' => $e->status,
+                    'has_music' => $manage && $e->music_path !== null,
                     'club' => $e->athletes->first()?->club,
                     'members' => $e->athletes->sortBy('pivot.position')->map(fn ($athlete) => [
                         'name' => $athlete->first_name.' '.$athlete->last_name,
@@ -370,12 +375,29 @@ class CompetitionView
             ];
         })->values();
 
+        $operatorCourtId = $actor?->operatorCourtId($tournament);
+        if ($operatorCourtId !== null) {
+            $categories = $categories->map(function (array $category) use ($operatorCourtId): array {
+                $category['rounds'] = collect($category['rounds'])->map(function (array $round) use ($operatorCourtId): array {
+                    $round['bouts'] = collect($round['bouts'])->where('court_id', $operatorCourtId)->values();
+                    $round['court_ids'] = collect($round['bouts'])->pluck('court_id')->unique()->values();
+
+                    return $round;
+                })->values();
+                $entryIds = $category['rounds']->flatMap(fn (array $round) => collect($round['bouts'])->flatMap(fn (array $bout) => collect($bout['entries'])->pluck('id')))->unique();
+                $category['entries'] = collect($category['entries'])->whereIn('id', $entryIds)->values();
+                $category['standings'] = [];
+
+                return $category;
+            })->values();
+        }
+
         return [
             'revision' => (int) AuditLog::where('tournament_id', $tournament->id)->max('id'),
             'id' => $tournament->id, 'name' => $tournament->name, 'venue' => $tournament->venue, 'starts_on' => $tournament->starts_on->format('Y-m-d'), 'ends_on' => $tournament->ends_on?->format('Y-m-d'), 'timezone' => $tournament->timezone, 'status' => $tournament->status,
             'dates_editable' => ! $tournament->categories->contains(fn ($category) => $category->rounds->contains(fn ($round) => $round->bouts->isNotEmpty() || $round->forms_drawn_at !== null)),
-            'courts' => $tournament->courts->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])->values(),
-            'members' => $manage ? $tournament->users()->get(['users.id', 'users.name', 'users.email', 'users.is_active'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->pivot->role, 'is_active' => $u->is_active])->values() : [],
+            'courts' => $tournament->courts->filter(fn ($c) => $operatorCourtId === null || $c->id === $operatorCourtId)->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])->values(),
+            'members' => $manage ? $tournament->users()->get(['users.id', 'users.name', 'users.email', 'users.is_active'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->pivot->role, 'court_id' => $u->pivot->court_id, 'is_active' => $u->is_active])->values() : [],
             'categories' => $categories,
         ];
     }

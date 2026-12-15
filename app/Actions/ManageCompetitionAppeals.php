@@ -24,6 +24,7 @@ class ManageCompetitionAppeals
             $tournament = Tournament::lockForUpdate()->findOrFail($tournament->id);
             $performance = Performance::lockForUpdate()->findOrFail($data['performance_id']);
             $this->checkWindow($tournament, $performance);
+            $actor->assertCanOperateCourt($tournament, $performance->bout->court_id);
             abort_unless($performance->version === (int) $data['expected_version'], 409, 'نتیجه تغییر کرده است؛ صفحه را تازه کنید.');
             $this->setup->check(! CompetitionAppeal::where('performance_id', $performance->id)->exists(), 'برای این اجرا قبلاً اعتراض ثبت شده است؛ سابقه و رأی همان پرونده را بررسی کنید.');
             $appeal = CompetitionAppeal::create([
@@ -43,7 +44,9 @@ class ManageCompetitionAppeals
     public function beginReview(User $actor, Tournament $tournament, CompetitionAppeal $appeal, int $expectedVersion): void
     {
         Gate::forUser($actor)->authorize('reviewAppeals', $tournament);
+        $this->assertAppealCourt($actor, $tournament, $appeal);
         $this->locked($tournament, $appeal, $expectedVersion, function (Tournament $tournament, CompetitionAppeal $appeal, Performance $performance) use ($actor): void {
+            $actor->assertCanOperateCourt($tournament, $performance->bout->court_id);
             $this->checkReviewer($actor, $appeal, $performance);
             $this->setup->check($appeal->status === 'submitted', 'فقط اعتراض ثبت‌شده قابل شروع بررسی است.');
             $before = $appeal->toArray();
@@ -56,7 +59,9 @@ class ManageCompetitionAppeals
     public function decide(User $actor, Tournament $tournament, CompetitionAppeal $appeal, array $data): void
     {
         Gate::forUser($actor)->authorize('reviewAppeals', $tournament);
+        $this->assertAppealCourt($actor, $tournament, $appeal);
         $this->locked($tournament, $appeal, (int) $data['expected_version'], function (Tournament $tournament, CompetitionAppeal $appeal, Performance $performance) use ($actor, $data): void {
+            $actor->assertCanOperateCourt($tournament, $performance->bout->court_id);
             $this->checkReviewer($actor, $appeal, $performance);
             $this->setup->check($appeal->status === 'reviewing' && $appeal->reviewed_by === $actor->id, 'رأی باید توسط کاربری که بررسی این پرونده را آغاز کرده ثبت شود.');
             $this->setup->check(in_array($data['decision'], ['accepted', 'rejected'], true), 'رأی معتبر نیست.');
@@ -86,6 +91,7 @@ class ManageCompetitionAppeals
             $tournament = Tournament::lockForUpdate()->findOrFail($tournament->id);
             $appeal = CompetitionAppeal::lockForUpdate()->findOrFail($appeal->id);
             abort_unless($appeal->tournament_id === $tournament->id, 404);
+            $this->assertAppealCourt($actor, $tournament, $appeal);
             if ($appeal->status === 'applied' && $expectedVersion === $appeal->version - 1) {
                 return;
             }
@@ -137,6 +143,12 @@ class ManageCompetitionAppeals
         abort_if($performance->bout()->firstOrFail()->judges()->where('user_id', $actor->id)->exists(), 403, 'داور همان رقابت نمی‌تواند بررسی‌کنندهٔ اعتراض آن باشد.');
     }
 
+    private function assertAppealCourt(User $actor, Tournament $tournament, CompetitionAppeal $appeal): void
+    {
+        abort_unless($appeal->tournament_id === $tournament->id, 404);
+        $actor->assertCanOperateCourt($tournament, $appeal->performance()->firstOrFail()->bout->court_id);
+    }
+
     /** @param array<int,array<string,mixed>> $corrections
      * @return array<string,mixed>
      */
@@ -185,7 +197,9 @@ class ManageCompetitionAppeals
     public function listing(User $actor, Tournament $tournament, ?string $status = null): array
     {
         Gate::forUser($actor)->authorize('viewAppeals', $tournament);
+        $courtId = $actor->operatorCourtId($tournament);
         $appeals = CompetitionAppeal::where('tournament_id', $tournament->id)->when($status, fn ($query) => $query->where('status', $status))
+            ->when($courtId !== null, fn ($query) => $query->whereHas('performance.bout', fn ($bout) => $bout->where('court_id', $courtId)))
             ->with(['filedBy', 'reviewedBy', 'appliedBy', 'performance.bout.judges'])->latest()->paginate(12)->withQueryString()->through(function (CompetitionAppeal $appeal) use ($actor, $tournament): array {
                 return [...$appeal->attributesToArray(),
                     'filed_by_name' => $appeal->filedBy->name, 'reviewed_by_name' => $appeal->reviewedBy?->name, 'applied_by_name' => $appeal->appliedBy?->name,
@@ -199,6 +213,7 @@ class ManageCompetitionAppeals
         $candidates = $actor->can('operate', $tournament) && in_array($tournament->status, ['running', 'completed'], true)
             ? Performance::where('status', 'approved')->whereHas('result', fn ($query) => $query->whereNotNull('published_at'))
                 ->whereHas('bout.category', fn ($query) => $query->where('tournament_id', $tournament->id))
+                ->when($courtId !== null, fn ($query) => $query->whereHas('bout', fn ($bout) => $bout->where('court_id', $courtId)))
                 ->whereNotIn('id', CompetitionAppeal::where('tournament_id', $tournament->id)->select('performance_id'))
                 ->with(['entry', 'bout.category', 'bout.round'])->latest('id')->get()->filter(fn ($p) => (int) ($startedSequences[$p->bout->category_id] ?? 0) <= $p->bout->round->sequence)
                 ->map(fn ($p): array => ['id' => $p->id, 'version' => $p->version, 'label' => $p->bout->category->name.' · '.$p->bout->round->name.' · '.$p->entry->display_name.' · فرم '.$p->form_number])->values()->all()

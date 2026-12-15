@@ -28,6 +28,9 @@ class SubmitScore
             $bout = Bout::findOrFail($performance->bout_id);
             $category = Category::with('scoringRuleSet')->findOrFail($bout->category_id);
             abort_unless($category->tournament_id === $tournament->id, 404);
+            if ($proxy) {
+                $actor->assertCanOperateCourt($tournament, $bout->court_id);
+            }
             $judge = $proxy
                 ? JudgeAssignment::where('bout_id', $bout->id)->whereKey($data['judge_assignment_id'])->first()
                 : JudgeAssignment::where('bout_id', $bout->id)->where('user_id', $actor->id)->first();

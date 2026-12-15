@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CompetitionConsole;
+use App\Actions\CompetitionDisplay;
 use App\Actions\CompetitionView;
 use App\Actions\RunCompetition;
 use App\Actions\SubmitScore;
@@ -16,6 +18,35 @@ use Tests\TestCase;
 
 class CompetitionWorkflowTest extends TestCase
 {
+    public function test_admin_can_move_an_unstarted_game_to_the_end_of_its_court_queue(): void
+    {
+        $fixture = $this->competition(5, 4);
+        $this->schedule($fixture);
+        $bout = Bout::orderBy('id')->firstOrFail();
+        $url = route('operations.resolve', [$fixture['tournament'], $bout]);
+
+        $this->actingAs($fixture['operator'])->post($url, [
+            'decision_type' => 'reschedule', 'reason' => 'تغییر برنامه به تشخیص مسئول برگزاری',
+        ])->assertForbidden();
+
+        $this->actingAs($fixture['admin'])->post($url, [
+            'decision_type' => 'reschedule', 'reason' => 'تغییر برنامه به تشخیص مسئول برگزاری',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('pending', $bout->fresh()->status);
+        $this->assertSame(1, $bout->fresh()->sequence);
+        $this->assertGreaterThan(1, $bout->fresh()->queue_sequence);
+        $this->assertNull($bout->fresh()->winner_entry_id);
+        $this->assertSame('تغییر برنامه: تغییر برنامه به تشخیص مسئول برگزاری', $bout->fresh()->resolution_reason);
+        $this->assertSame(0, $bout->performances()->where('status', '!=', 'pending')->count());
+        $this->assertDatabaseHas('audit_logs', ['subject_id' => $bout->id, 'action' => 'bout.rescheduled']);
+        $console = app(CompetitionConsole::class)->snapshot($fixture['tournament'], $fixture['admin']);
+        $this->assertSame('pending', collect($console['courts'][0]['matches'])->firstWhere('id', $bout->id)['status']);
+        $this->assertSame($bout->id, collect($console['courts'][0]['matches'])->last()['id']);
+        $display = app(CompetitionDisplay::class)->snapshot($fixture['tournament'], $fixture['admin']);
+        $this->assertNotSame($bout->id, $display['courts'][0]['previous_bout_id']);
+    }
+
     public function test_walkover_releases_court_and_advancement_reaches_final(): void
     {
         $f = $this->competition(5, 4);
@@ -41,6 +72,68 @@ class CompetitionWorkflowTest extends TestCase
         $display = User::factory()->create();
         $f['tournament']->users()->attach($display, ['role' => 'display']);
         $this->actingAs($display)->get('/tournaments/'.$f['tournament']->id.'/scoreboard')->assertOk();
+    }
+
+    public function test_operator_can_record_audited_scores_without_starting_a_game(): void
+    {
+        $fixture = $this->competition(5, 2);
+        $this->schedule($fixture);
+        $bout = Bout::firstOrFail();
+        $entryIds = $bout->entries()->pluck('entries.id')->all();
+        $url = route('operations.resolve', [$fixture['tournament'], $bout]);
+
+        $this->actingAs($fixture['operator'])->post($url, [
+            'decision_type' => 'administrative_score',
+            'reason' => 'رأی رسمی مسئول برگزاری بدون اجرای رقابت',
+            'scores' => [$entryIds[0] => '8.25', $entryIds[1] => '7.50'],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('completed', $bout->fresh()->status);
+        $this->assertSame($entryIds[0], $bout->fresh()->winner_entry_id);
+        $this->assertSame('8.250000', $bout->fresh()->administrative_scores[$entryIds[0]]);
+        $this->assertSame(0, $bout->performances()->where('status', '!=', 'cancelled')->count());
+        $this->assertDatabaseHas('audit_logs', ['subject_id' => $bout->id, 'action' => 'bout.administrative_score']);
+        $snapshot = app(CompetitionView::class)->snapshot($fixture['tournament'], $fixture['admin']);
+        $this->assertSame('8.250000', $snapshot['categories'][0]['rounds'][0]['bouts'][0]['totals'][$entryIds[0]]);
+        $this->actingAs($fixture['admin'])->get(route('scoreboard.export', $fixture['tournament']))->assertOk();
+    }
+
+    public function test_administrative_score_counts_in_round_robin_standings(): void
+    {
+        $fixture = $this->competition(3, 2, 'round_robin', 0);
+        $this->schedule($fixture);
+        $bout = Bout::orderBy('id')->firstOrFail();
+        $entryId = $bout->entries()->firstOrFail()->id;
+
+        $this->actingAs($fixture['operator'])->post(route('operations.resolve', [$fixture['tournament'], $bout]), [
+            'decision_type' => 'administrative_score',
+            'reason' => 'رأی رسمی برای این اجرای انجام‌نشده',
+            'scores' => [$entryId => '9.25'],
+        ])->assertSessionHasNoErrors();
+
+        $snapshot = app(CompetitionView::class)->snapshot($fixture['tournament'], $fixture['admin']);
+        $standing = collect($snapshot['categories'][0]['standings'])->firstWhere('id', $entryId);
+        $this->assertSame('9.250000', $standing['score']);
+        $this->assertNull($bout->fresh()->winner_entry_id);
+    }
+
+    public function test_administrative_score_rejects_out_of_range_or_tied_results(): void
+    {
+        $fixture = $this->competition(3, 2, 'knockout', 0);
+        $this->schedule($fixture);
+        $bout = Bout::firstOrFail();
+        $entryIds = $bout->entries()->pluck('entries.id')->all();
+        $url = route('operations.resolve', [$fixture['tournament'], $bout]);
+        $base = ['decision_type' => 'administrative_score', 'reason' => 'رأی رسمی مسئول برگزاری بدون اجرا'];
+
+        $this->actingAs($fixture['operator'])->post($url, [
+            ...$base, 'scores' => [$entryIds[0] => '21', $entryIds[1] => '7'],
+        ])->assertSessionHasErrors('operation');
+        $this->post($url, [
+            ...$base, 'scores' => [$entryIds[0] => '8', $entryIds[1] => '8'],
+        ])->assertSessionHasErrors('operation');
+        $this->assertSame('pending', $bout->fresh()->status);
+        $this->assertNull($bout->fresh()->administrative_scores);
     }
 
     public function test_category_and_member_setup_are_available_through_authorized_http_forms(): void
@@ -182,7 +275,7 @@ class CompetitionWorkflowTest extends TestCase
         $this->actingAs($f['admin'])->post('/tournaments/'.$f['tournament']->id.'/complete')->assertSessionHasNoErrors()->assertRedirect();
         $this->assertSame('completed', $f['tournament']->fresh()->status);
         $this->actingAs($f['operator'])->get('/tournaments/'.$f['tournament']->id)->assertOk();
-        $response = $this->get('/tournaments/'.$f['tournament']->id.'/results.csv')->assertOk()->assertDownload('tournament-'.$f['tournament']->id.'-results.csv');
+        $response = $this->actingAs($f['admin'])->get('/tournaments/'.$f['tournament']->id.'/results.csv')->assertOk()->assertDownload('tournament-'.$f['tournament']->id.'-results.csv');
         $lines = collect(preg_split('/\R/u', $response->streamedContent()))->filter()->values();
         $this->assertStringStartsWith("\xEF\xBB\xBFردیف,", $lines[0]);
         $this->assertSame([

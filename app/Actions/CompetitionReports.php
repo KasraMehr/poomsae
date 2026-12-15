@@ -20,7 +20,7 @@ class CompetitionReports
         'tournament.completed' => 'پایان مسابقه', 'tournament.archived' => 'آرشیو مسابقه', 'tournament.restored' => 'بازگرداندن از آرشیو',
         'court.created' => 'افزودن زمین', 'court.updated' => 'ویرایش زمین', 'member.added' => 'افزودن عضو برگزاری',
         'category.saved' => 'ذخیرهٔ رده و قواعد', 'entry.created' => 'ثبت ورزشکار', 'entry.updated' => 'ویرایش ورزشکار', 'entry.status' => 'تغییر وضعیت حضور',
-        'round.forms_drawn' => 'قرعهٔ فرم‌ها', 'round.scheduled' => 'ساخت جدول مرحله', 'round.completed' => 'پایان مرحله',
+        'round.forms_drawn' => 'قرعهٔ فرم‌ها', 'round.scheduled' => 'ساخت جدول مرحله', 'round.completed' => 'پایان مرحله', 'bout.rescheduled' => 'تغییر برنامهٔ بازی', 'bout.administrative_score' => 'ثبت امتیاز اداری بدون اجرا',
         'performance.start' => 'شروع اجرا', 'performance.finish' => 'پایان اجرا', 'performance.approve' => 'تأیید و انتشار نتیجه',
         'score.submitted' => 'ثبت یا اصلاح نمرهٔ داور', 'score.proxy_submitted' => 'ثبت نمرهٔ جایگزین', 'score.proxy_confirmed' => 'تأیید نمرهٔ جایگزین',
         'result.corrected' => 'اصلاح نتیجهٔ منتشرشده', 'bout.walkover' => 'انصراف / عدم حضور', 'bout.tie_resolved' => 'تعیین برندهٔ تساوی',

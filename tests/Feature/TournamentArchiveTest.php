@@ -139,7 +139,7 @@ class TournamentArchiveTest extends TestCase
         $this->assertDatabaseMissing('audit_logs', ['action' => 'tournament.archived']);
     }
 
-    public function test_assigned_manager_can_archive_and_operator_sees_reports_without_archive_controls(): void
+    public function test_assigned_manager_can_archive_and_operator_cannot_access_global_reports(): void
     {
         $fixture = $this->finishedCompetition();
         $manager = User::factory()->create();
@@ -147,7 +147,7 @@ class TournamentArchiveTest extends TestCase
         $fixture['tournament']->users()->attach($manager, ['role' => 'manager']);
         $fixture['tournament']->users()->attach($operator, ['role' => 'operator']);
         $this->actingAs($manager)->post(route('tournaments.archive', $fixture['tournament']), ['expected_status' => 'completed', 'reason' => 'Manager archives finals'])->assertSessionHasNoErrors();
-        $this->actingAs($operator)->get(route('reports.audit', $fixture['tournament']))->assertInertia(fn (Assert $page) => $page->where('canArchive', false)->where('tournament.status', 'archived'));
+        $this->actingAs($operator)->get(route('reports.audit', $fixture['tournament']))->assertForbidden();
         $this->get(route('tournaments.show', $fixture['tournament']))->assertInertia(fn (Assert $page) => $page->where('can.operate', false));
     }
 

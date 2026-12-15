@@ -156,7 +156,9 @@ class CompetitionFlowTest extends TestCase
         $run->command($fixture['admin'], $fixture['tournament'], $firstPerformance, [
             'command' => 'start', 'expected_version' => $firstPerformance->version,
         ]);
-        $this->actingAs($fixture['operator'])->post('/tournaments/'.$fixture['tournament']->id.'/performances/'.$secondPerformance->id.'/command', [
+        $secondOperator = User::factory()->create();
+        $fixture['tournament']->users()->attach($secondOperator, ['role' => 'operator', 'court_id' => $bouts[1]->court_id]);
+        $this->actingAs($secondOperator)->post('/tournaments/'.$fixture['tournament']->id.'/performances/'.$secondPerformance->id.'/command', [
             'command' => 'start', 'expected_version' => $secondPerformance->version,
         ])->assertSessionHasErrors('operation');
 
