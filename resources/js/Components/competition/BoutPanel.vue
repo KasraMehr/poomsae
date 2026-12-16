@@ -484,17 +484,17 @@ const badgeBase = "inline-block rounded-[5px] px-[9px] py-[3px] text-[10px]";
             "
             class="mt-5 border-t border-[#e2e8de] pt-3"
         >
-            <summary>{{ canCancel ? 'تعیین نتیجه بدون اجرای بازی' : 'Withdrawal or absence' }}</summary>
+            <summary>{{ canCancel ? 'تعیین نتیجه بدون اجرای بازی' : 'انصراف یا غیبت' }}</summary>
             <form @submit.prevent="submitWalkover">
                 <template v-if="bout.entries.length === 2">
                     <label :for="'walkover-winner-' + bout.id" class="mt-[15px]"
-                    >Winning athlete</label
+                    >ورزشکار برنده</label
                 ><select
                     :id="'walkover-winner-' + bout.id"
                     v-model.number="walkover.winner_entry_id"
                     required
                 >
-                    <option value="" disabled>Select winner</option>
+                    <option value="" disabled>انتخاب برنده</option>
                     <option
                         v-for="entry in bout.entries"
                         :key="entry.id"
@@ -504,7 +504,7 @@ const badgeBase = "inline-block rounded-[5px] px-[9px] py-[3px] text-[10px]";
                     </option>
                 </select>
                 <label :for="'walkover-reason-' + bout.id" class="mt-[15px]"
-                    >Reason for the opponent withdrawal or absence</label
+                    >دلیل انصراف یا غیبت حریف</label
                 ><textarea
                     :id="'walkover-reason-' + bout.id"
                     v-model="walkover.reason"
@@ -515,12 +515,12 @@ const badgeBase = "inline-block rounded-[5px] px-[9px] py-[3px] text-[10px]";
                 </template>
                 <template v-else>
                     <p class="mt-3 text-xs" :class="themeClasses.subtle">
-                        Athlete: <b>{{ bout.entries[0]?.name }}</b>
+                        ورزشکار: <b>{{ bout.entries[0]?.name }}</b>
                     </p>
                     <label
                         :for="'walkover-reason-' + bout.id"
                         class="mt-[15px]"
-                        >Reason for athlete withdrawal or absence</label
+                        >دلیل انصراف یا غیبت ورزشکار</label
                     >
                     <textarea
                         :id="'walkover-reason-' + bout.id"
@@ -534,7 +534,7 @@ const badgeBase = "inline-block rounded-[5px] px-[9px] py-[3px] text-[10px]";
                     :id="'walkover-confirm-' + bout.id"
                     v-model="walkover.confirmed"
                     required
-                    :label="`I confirm that unapproved performances in ${bout.entries.length === 2 ? 'this match will be cancelled and the winner recorded.' : 'this entry will be cancelled and the stage will continue.'}`"
+                    :label="`تأیید می‌کنم ${bout.entries.length === 2 ? 'اجراهای تأییدنشده این مسابقه لغو و برنده ثبت شوند.' : 'این ورزشکار انصراف داده و مرحله ادامه پیدا کند.'}`"
                 />
                 <FormErrors :errors="walkover.errors" /><button
                     :class="[btnBase, btnSecondary, btnSize]"
@@ -543,8 +543,8 @@ const badgeBase = "inline-block rounded-[5px] px-[9px] py-[3px] text-[10px]";
                 >
                     {{
                         bout.entries.length === 2
-                            ? 'Record decision and complete match'
-                            : 'Record withdrawal and continue stage'
+                            ? 'ثبت نتیجه و پایان مسابقه'
+                            : 'ثبت انصراف و ادامه مرحله'
                     }}
                 </button>
             </form>
