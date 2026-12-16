@@ -71,6 +71,23 @@ const activeStateText = computed(() => ({
     running: 'NOW PERFORMING',
     scoring: 'SCORING THIS ENTRY',
 })[props.performance?.status] ?? '');
+const musicTone = computed(() => {
+    if (props.category?.execution_mode === 'simultaneous') {
+        return 'neutral';
+    }
+
+    const side = String(props.performance?.side ?? '').toLowerCase();
+
+    if (['chung', 'blue'].includes(side)) {
+        return 'chung';
+    }
+
+    if (['hong', 'red'].includes(side)) {
+        return 'hong';
+    }
+
+    return 'neutral';
+});
 const statusText = computed(() => ({
     pending: canStart.value ? 'Match ready to begin' : 'Waiting for this match to reach the court queue',
     running: 'Performance in progress',
@@ -116,18 +133,17 @@ const statusText = computed(() => ({
             <span class="operator-live-elapsed">ELAPSED {{ elapsedText }}</span>
         </div>
 
-        <div v-if="category?.discipline === 'freestyle'" class="operator-live-music">
-            <strong>PERFORMANCE MUSIC</strong>
-            <audio v-if="performance?.music_url" :key="performance.id" controls preload="none" :src="performance.music_url">
-                Your browser cannot play this audio file.
-            </audio>
-            <span v-else>No music was uploaded for this entry.</span>
-        </div>
-
         <div class="operator-live-footer">
             <FormErrors :errors="errors" />
             <footer class="operator-live-controls">
                 <p>{{ statusText }}</p>
+                <div v-if="category?.discipline === 'freestyle'" class="operator-live-music" :class="musicTone">
+                    <strong>PERFORMANCE MUSIC</strong>
+                    <audio v-if="performance?.music_url" :key="performance.id" controls preload="none" :src="performance.music_url">
+                        Your browser cannot play this audio file.
+                    </audio>
+                    <span v-else>No music was uploaded for this entry.</span>
+                </div>
                 <button v-if="canStart" type="button" class="operator-live-action primary" :disabled="processing" @click="emit('command', 'start')">
                 {{ processing ? 'STARTING…' : 'START PERFORMANCE' }}
             </button>
@@ -373,6 +389,7 @@ const statusText = computed(() => ({
 
 .operator-live-controls {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
@@ -384,6 +401,43 @@ const statusText = computed(() => ({
     margin: 0;
     color: #667184;
     font-size: 12px;
+}
+
+.operator-live-music {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 460px;
+    flex: 1 1 220px;
+    border-radius: 8px;
+    font-size: 11px;
+}
+
+.operator-live-music.chung {
+    border-color: #a9c9df;
+    background: #eaf4fb;
+    color: #174c73;
+}
+
+.operator-live-music.hong {
+    border-color: #dfb2b5;
+    background: #fbefef;
+    color: #872e36;
+}
+
+.operator-live-music.neutral {
+    border-color: #c8cfda;
+    background: #edf1f8;
+    color: #34445d;
+}
+
+.operator-live-music audio {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.operator-live-music span {
+    color: inherit;
 }
 
 .operator-live-action {
@@ -580,6 +634,18 @@ const statusText = computed(() => ({
         align-items: stretch;
         flex-direction: column;
         gap: 8px;
+    }
+
+    .operator-live-music {
+        width: 100%;
+        max-width: none;
+        box-sizing: border-box;
+        justify-content: space-between;
+    }
+
+    .operator-live-music audio {
+        width: 100%;
+        flex: 1 1 100%;
     }
 
     .operator-live-action {
