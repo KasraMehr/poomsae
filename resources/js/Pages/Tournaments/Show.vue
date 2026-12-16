@@ -19,6 +19,21 @@ const { start: startPolling, stop: stopPolling } = usePoll(5000, { only: ['tourn
 const canManage = computed(() => props.can.manage);
 const isSetupAvailable = computed(() => canManage.value && !['completed', 'archived'].includes(props.tournament.status));
 const activeSection = ref(isSetupAvailable.value ? 'overview' : 'execution');
+const stickyHeights = ref({ appHeader: 104, tournamentHeader: 46 });
+const tournamentHeaderElement = ref(null);
+const tournamentHeaderActionsElement = ref(null);
+let stickyHeaderObserver;
+let badgeScrollFrame = null;
+const updateTournamentBadge = () => {
+    if (badgeScrollFrame !== null) return;
+    badgeScrollFrame = window.requestAnimationFrame(() => {
+        badgeScrollFrame = null;
+        const scrollProgress = Math.min(Math.max(window.scrollY / 180, 0), 1);
+        const easedProgress = scrollProgress * scrollProgress * (3 - 2 * scrollProgress);
+        tournamentHeaderActionsElement.value?.style.setProperty('--tournament-header-content-opacity', `${1 - easedProgress}`);
+        tournamentHeaderActionsElement.value?.style.setProperty('--tournament-header-content-scale', `${1 - easedProgress * 0.2}`);
+    });
+};
 const sectionTitles = {
     overview: 'نمای مسابقه',
     information: 'اطلاعات مسابقه',
@@ -62,6 +77,20 @@ onMounted(() => {
     if (activeSection.value !== 'planning') startPolling();
     window.addEventListener('hashchange', syncSectionFromHash);
     window.addEventListener('popstate', syncSectionFromHash);
+    const appHeader = document.querySelector('.app-global-header');
+    const updateStickyHeights = () => {
+        stickyHeights.value = {
+            appHeader: appHeader?.getBoundingClientRect().height ?? 0,
+            tournamentHeader: tournamentHeaderElement.value?.getBoundingClientRect().height ?? 0,
+        };
+    };
+    updateStickyHeights();
+    stickyHeaderObserver = new ResizeObserver(updateStickyHeights);
+    if (appHeader) stickyHeaderObserver.observe(appHeader);
+    if (tournamentHeaderElement.value) stickyHeaderObserver.observe(tournamentHeaderElement.value);
+    updateTournamentBadge();
+    window.addEventListener('scroll', updateTournamentBadge, { passive: true });
+    window.addEventListener('pageshow', updateTournamentBadge);
 });
 watch(activeSection, section => {
     if (section === 'planning') stopPolling();
@@ -70,6 +99,10 @@ watch(activeSection, section => {
 onBeforeUnmount(() => {
     window.removeEventListener('hashchange', syncSectionFromHash);
     window.removeEventListener('popstate', syncSectionFromHash);
+    window.removeEventListener('scroll', updateTournamentBadge);
+    window.removeEventListener('pageshow', updateTournamentBadge);
+    stickyHeaderObserver?.disconnect();
+    if (badgeScrollFrame !== null) window.cancelAnimationFrame(badgeScrollFrame);
 });
 watch(() => props.tournament.status, status => {
     if (['completed', 'archived'].includes(status) && ['information', 'team', 'categories', 'registration', 'planning'].includes(activeSection.value)) selectSection('execution');
@@ -139,15 +172,15 @@ function formatTournamentDate(value) {
 <template>
     <AppLayout>
         <Head :title="tournament.name" />
-        <div class="admin-page" dir="rtl">
-            <div class="tournament-header flex flex-wrap items-center gap-3">
+        <div class="admin-page" dir="rtl" :style="{ '--app-header-height': `${stickyHeights.appHeader}px`, '--tournament-header-height': `${stickyHeights.tournamentHeader}px` }">
+            <div ref="tournamentHeaderElement" class="tournament-header flex flex-wrap items-center gap-3">
                 <nav class="flex min-w-0 items-center gap-2 text-xs text-[#7c8b80]" aria-label="مسیر صفحه">
                     <Link :href="page.props.urls.tournaments" class="shrink-0 rounded-md px-2 py-1.5 font-semibold text-[#286957] transition-colors hover:bg-[#edf4ee]">مسابقات</Link>
                     <span aria-hidden="true" class="text-[#a2afa4]">/</span>
                     <button type="button" class="min-w-0 truncate font-medium text-[#52665a] hover:text-[#286957]" @click="selectSection('overview')">{{ tournament.name }}</button>
                     <template v-if="activeSection !== 'overview'"><span aria-hidden="true" class="text-[#a2afa4]">/</span><span class="shrink-0 font-semibold text-[#52665a]" aria-current="page">{{ sectionTitles[activeSection] }}</span></template>
                 </nav>
-                <div class="tournament-header-actions">
+                <div ref="tournamentHeaderActionsElement" class="tournament-header-actions">
                     <Link v-if="can.manage" :href="competitionUrls.system" class="system-status-link">وضعیت سیستم</Link>
                     <div class="tournament-strip" aria-label="مشخصات مسابقه">
                         <strong class="tournament-strip-name">{{ tournament.name }}</strong>
@@ -293,4 +326,7 @@ function formatTournamentDate(value) {
 .tournament-header-actions{position:absolute;top:50%;left:0;display:flex;align-items:center;gap:8px;direction:rtl;transform:translateY(-50%)}.tournament-header-actions .tournament-strip{position:static;width:min(34vw,460px);min-width:300px;flex:none;transform:none}.system-status-link{display:inline-flex;min-height:38px;flex:none;align-items:center;justify-content:center;padding:0 12px;border:1px solid #c8ddcb;border-radius:10px;background:#f6faf6;color:#286957;text-decoration:none;font-size:11px;font-weight:750;white-space:nowrap;transition:background-color 160ms ease,border-color 160ms ease}.system-status-link:hover{border-color:#8fbd9a;background:#eaf4ec}.system-status-link:focus-visible{outline:2px solid #78aa8b;outline-offset:2px}
 @media(max-width:900px){.tournament-header-actions{position:static;width:100%;align-items:stretch;flex-direction:column;transform:none}.tournament-header-actions .tournament-strip{width:100%;min-width:0;min-height:42px}.system-status-link{align-self:flex-start}}
 .display-links{display:flex;flex-wrap:wrap;gap:10px}.display-links a{display:inline-flex;min-height:38px;align-items:center;padding:8px 14px;border:1px solid #c8ddcb;border-radius:10px;background:#f2f8f3;color:#205a48;font-size:12px;font-weight:750;text-decoration:none}.display-links a:hover{background:#e1f0e4}
+.tournament-header{position:sticky;top:var(--app-header-height);z-index:40}
+.section-sidebar{position:sticky;top:calc(var(--app-header-height) + var(--tournament-header-height) + 12px)}
+.tournament-header-actions .tournament-strip,.tournament-header-actions .system-status-link{opacity:var(--tournament-header-content-opacity,1);scale:var(--tournament-header-content-scale,1)}
 </style>

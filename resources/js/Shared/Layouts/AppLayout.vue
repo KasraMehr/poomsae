@@ -9,7 +9,7 @@ const isTournamentSection = computed(() => page.component.startsWith('Tournament
 
 <template>
     <div class="flex min-h-screen flex-col">
-        <header class="border-b border-[#e5ebe5] bg-white">
+        <header class="app-global-header sticky top-0 z-50 shrink-0 border-b border-[#e5ebe5] bg-white">
             <div
                 class="mx-auto grid min-h-[104px] w-full max-w-[1560px] grid-cols-[1fr_auto_1fr] items-center gap-8 px-10 max-[1100px]:gap-5 max-[1100px]:px-6 max-[760px]:grid-cols-[1fr_auto] max-[760px]:gap-x-4 max-[760px]:gap-y-3 max-[760px]:px-[18px] max-[760px]:py-4"
             >
