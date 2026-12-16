@@ -1586,6 +1586,20 @@
     font-weight: 800;
     letter-spacing: 0.08em;
 }
+.operator-profile-court {
+    max-width: 140px;
+    overflow: hidden;
+    padding: 6px 9px;
+    border: 1px solid #b8d7c6;
+    border-radius: 999px;
+    background: #e8f3ec;
+    color: #286957;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .operator-logout {
     display: grid;
     width: 24px;
@@ -1698,6 +1712,9 @@
     }
     .operator-profile-name {
         display: none;
+    }
+    .operator-profile-court {
+        max-width: min(112px, 28vw);
     }
     .operator-profile-badge {
         gap: 5px;

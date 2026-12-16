@@ -409,6 +409,7 @@ const time = (value) =>
                         ><strong>{{ page.props.auth.user.name }}</strong
                         ><small>OPERATOR</small></span
                     >
+                    <span v-if="court" class="operator-profile-court" :title="court.name">{{ court.name }}</span>
                     <Link
                         :href="page.props.urls.logout"
                         method="post"
@@ -463,6 +464,7 @@ const time = (value) =>
                     ><span>EVENTS</span>
                 </button>
                 <DropdownSelect
+                    v-if="can.manage && console.courts.length > 1"
                     id="operator-court"
                     class="operator-court-select"
                     variant="operator"
