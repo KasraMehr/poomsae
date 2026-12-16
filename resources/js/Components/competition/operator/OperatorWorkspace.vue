@@ -291,6 +291,15 @@ const manualPerformance = computed(() =>
     ?? manualCandidates.value[0]
     ?? null,
 );
+const manualCandidateSideClass = (candidate) => {
+    const entries = match.value?.entries ?? [];
+    const side = String(entries.find((entry) => entry.id === candidate.entry_id)?.side ?? "").toLowerCase();
+
+    if (["chung", "blue"].includes(side)) return "chung";
+    if (["hong", "red"].includes(side)) return "hong";
+
+    return entries.findIndex((entry) => entry.id === candidate.entry_id) === 1 ? "hong" : "chung";
+};
 const judges = computed(() =>
     (bout.value?.judges ?? []).map((judge) => ({
         ...judge,
@@ -1011,6 +1020,7 @@ const time = (value) =>
             <div class="operator-modal-body">
                 <div v-if="manualCandidates.length > 1" class="operator-manual-entry-select" role="group" aria-label="Select athlete for manual score">
                     <button v-for="candidate in manualCandidates" :key="candidate.id" type="button"
+                        :class="manualCandidateSideClass(candidate)"
                         :aria-pressed="manualPerformance?.id === candidate.id"
                         @click="manualEntryId = candidate.entry_id">
                         {{ candidate.entry_name }}
